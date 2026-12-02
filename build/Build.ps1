@@ -74,11 +74,12 @@ function Invoke-Csc([string[]]$cscArgs) {
 # ---------------------------------------------------------------- Bauen
 Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
 $version = (Get-Content (Join-Path $root 'app\version.txt') -Raw).Trim()
+$sma = (Get-ChildItem "$env:WINDIR\Microsoft.NET\assembly\GAC_MSIL\System.Management.Automation" -Recurse -Filter System.Management.Automation.dll | Select-Object -First 1).FullName
 $refs = '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll', '/r:System.IO.Compression.dll', '/r:System.IO.Compression.FileSystem.dll', '/r:System.Management.dll'
 
 foreach ($kind in @(
         @{ Def = 'RECV';  Name = 'BlipEmpfaenger'; Script = 'BlipEmpfaenger.ps1'; Launcher = $manAdmin; Setup = $manAdmin },
-        @{ Def = 'ADMIN'; Name = 'BlipAdmin';      Script = 'BlipAdmin.ps1';      Launcher = $manUser;  Setup = $manUser })) {
+        @{ Def = 'ADMIN'; Name = 'BlipAdmin';      Script = 'BlipAdmin.ps1';      Launcher = $manUser;  Setup = $manAdmin })) {
     $s = Join-Path $stage $kind.Name
     New-Item -ItemType Directory -Force (Join-Path $s 'app') | Out-Null
     Write-Host "Baue $($kind.Name)..."

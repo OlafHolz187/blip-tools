@@ -1,16 +1,17 @@
 ﻿# Blip Empfänger - empfangene Blip-Pakete entpacken, installieren (oder portable in den Games-Ordner legen),
 # Dateien verschieben und Desktop-Verknüpfung anlegen.
-# Start: BlipEmpfaenger.bat doppelklicken
+# Start: über BlipEmpfaenger.exe (Installer: BlipEmpfaenger-Setup.exe)
 param([string]$TestPaket, [string]$TestGames, [string]$TestZiel, [switch]$OhneAdmin)   # nur zum Testen: Paket ohne Fenster installieren
 
 # Als Administrator neu starten (für Installation nach "Programme")
 if (-not $TestPaket -and -not $OhneAdmin) {
     $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
     if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
-        try {
-            Start-Process powershell.exe -Verb RunAs -ArgumentList "-NoProfile -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$PSCommandPath`""
-            exit
-        } catch { }   # UAC abgelehnt -> ohne Adminrechte weiter
+        # Über die installierte EXE mit Adminrechten neu starten (falls vorhanden)
+        $exe = Join-Path (Split-Path $PSScriptRoot) 'BlipEmpfaenger.exe'
+        if (Test-Path $exe) {
+            try { Start-Process -FilePath $exe -Verb RunAs; return } catch { }   # UAC abgelehnt -> ohne Adminrechte weiter
+        }
     }
 }
 
@@ -351,7 +352,7 @@ function Install-AppUpdate($info, [string[]]$files) {
 function Restart-App {
     $exe = Get-ChildItem -LiteralPath (Split-Path $AppDir) -Filter 'Blip*.exe' -ErrorAction SilentlyContinue | Where-Object { $_.Name -notlike '*Setup*' } | Select-Object -First 1
     if ($exe) { Start-Process -FilePath $exe.FullName -WorkingDirectory $exe.DirectoryName }
-    else { Start-Process powershell.exe -ArgumentList "-NoProfile -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$PSCommandPath`"" }
+    else { [void][System.Windows.Forms.MessageBox]::Show('Update installiert. Bitte das Programm neu starten.', 'Blip') }
     [Environment]::Exit(0)
 }
 
@@ -843,7 +844,7 @@ if ($TestPaket) {
 
 # ---------------------------------------------------------------- Fenster
 $form = New-Object System.Windows.Forms.Form
-$form.Text = 'Blip Empfänger'
+$form.Text = 'HMO Empfänger'
 $form.Size = New-Object System.Drawing.Size(1020, 820)
 $form.MinimumSize = New-Object System.Drawing.Size(900, 680)
 $form.StartPosition = 'CenterScreen'
@@ -957,7 +958,7 @@ function Update-RightLayout {
 $top.Add_Resize({ Update-RightLayout }); $btnPanel.Add_Resize({ Update-RightLayout })
 
 # --- Kopfzeile mit Admin-Hinweis
-$header = New-Header 'Blip Empfänger' 'Pakete von deinen Freunden automatisch installieren'
+$header = New-Header 'HMO Empfänger' 'Pakete von deinen Freunden automatisch installieren'
 $lblAdmin = New-Object System.Windows.Forms.Label
 $lblAdmin.AutoSize = $true; $lblAdmin.Anchor = 'Top, Right'; $lblAdmin.BackColor = $T.Raised
 $lblAdmin.Padding = New-Object System.Windows.Forms.Padding(10, 6, 10, 6); $lblAdmin.Font = $fontSemi

@@ -18,24 +18,29 @@ using Microsoft.Win32;
 #else
 [assembly: AssemblyTitle("Blip Admin Setup")]
 #endif
-[assembly: AssemblyVersion("2.0.0.0")]
+[assembly: AssemblyCompany("Blip Tools")]
+[assembly: AssemblyProduct("Blip Tools")]
+[assembly: AssemblyDescription("Installationsprogramm")]
+[assembly: AssemblyCopyright("Blip Tools")]
+[assembly: AssemblyVersion("2.0.1.0")]
+[assembly: AssemblyFileVersion("2.0.1.0")]
 
 static class Cfg
 {
 #if RECV
-    public const string Name = "Blip Empfänger";
+    public const string Name = "HMO Empfänger";
     public const string Exe = "BlipEmpfaenger.exe";
     public const string Key = "BlipEmpfaenger";
     public const string Sub = "Pakete von deinen Freunden automatisch installieren";
     public static readonly bool Machine = true;   // braucht Adminrechte, landet in "Programme"
     public static string DefaultDir { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Blip Empfaenger"); } }
 #else
-    public const string Name = "Blip Admin";
+    public const string Name = "HMO Admin";
     public const string Exe = "BlipAdmin.exe";
     public const string Key = "BlipAdmin";
     public const string Sub = "Pakete für deine Freunde bauen und verschicken";
-    public static readonly bool Machine = false;
-    public static string DefaultDir { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Programs\Blip Admin"); } }
+    public static readonly bool Machine = true;   // nach Program Files, von Virenscannern als vertrauenswürdig behandelt
+    public static string DefaultDir { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Blip Admin"); } }
 #endif
     public static RegistryKey Root { get { return Machine ? Registry.LocalMachine : Registry.CurrentUser; } }
     public const string UninstKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\";

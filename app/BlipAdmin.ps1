@@ -338,7 +338,7 @@ function Install-AppUpdate($info, [string[]]$files) {
 function Restart-App {
     $exe = Get-ChildItem -LiteralPath (Split-Path $AppDir) -Filter 'Blip*.exe' -ErrorAction SilentlyContinue | Where-Object { $_.Name -notlike '*Setup*' } | Select-Object -First 1
     if ($exe) { Start-Process -FilePath $exe.FullName -WorkingDirectory $exe.DirectoryName }
-    else { Start-Process powershell.exe -ArgumentList "-NoProfile -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$PSCommandPath`"" }
+    else { [void][System.Windows.Forms.MessageBox]::Show('Update installiert. Bitte das Programm neu starten.', 'Blip') }
     [Environment]::Exit(0)
 }
 
@@ -403,7 +403,7 @@ $script:loading = $false
 
 # ---------------------------------------------------------------- Fenster
 $form = New-Object System.Windows.Forms.Form
-$form.Text = 'Blip Admin - Pakete für Freunde bauen'
+$form.Text = 'HMO Admin'
 $form.Size = New-Object System.Drawing.Size(1160, 880)
 $form.MinimumSize = New-Object System.Drawing.Size(1000, 760)
 $form.StartPosition = 'CenterScreen'
@@ -547,7 +547,7 @@ $body = New-Object System.Windows.Forms.Panel
 $body.Dock = 'Fill'; $body.Padding = New-Object System.Windows.Forms.Padding(18, 10, 18, 14)
 $body.Controls.Add($center); $body.Controls.Add($grpF); $body.Controls.Add($top); $body.Controls.Add($bottom)
 $center.BringToFront()
-$header = New-Header 'Blip Admin' 'Pakete bauen und verschicken'
+$header = New-Header 'HMO Admin' 'Pakete bauen und verschicken'
 $form.Controls.Add($body); $form.Controls.Add($header); $body.BringToFront()
 
 # ---------------------------------------------------------------- Logik
@@ -997,9 +997,9 @@ $btnInstaller.Add_Click({
     if (-not (Test-Repo)) { return }
     $d = $script:online.repoDir
     $form.Cursor = 'WaitCursor'; Set-Status 'Baue Installer...'
-    $out = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $d 'build\Build.ps1') 2>&1
+    try { $null = & (Join-Path $d 'build\Build.ps1') *>&1 }
+    catch { $form.Cursor = 'Default'; [void][System.Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Installer bauen', 'OK', 'Error'); return }
     $form.Cursor = 'Default'
-    if ($LASTEXITCODE -ne 0) { [void][System.Windows.Forms.MessageBox]::Show(($out | Select-Object -Last 10) -join "`n", 'Installer bauen', 'OK', 'Error'); return }
     Set-Status 'Installer fertig.'
     Start-Process explorer.exe (Join-Path $d 'dist')
 })

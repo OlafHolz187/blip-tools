@@ -1,4 +1,4 @@
-// Startet das eigentliche Programm (app\*.ps1) unsichtbar mit PowerShell.
+﻿// Startet das eigentliche Programm (app\*.ps1) mit Windows-PowerShell.
 // Wird von Build.ps1 zweimal kompiliert: mit /define:RECV (Empfänger) oder /define:ADMIN.
 using System;
 using System.Diagnostics;
@@ -7,13 +7,18 @@ using System.Reflection;
 using System.Windows.Forms;
 
 #if RECV
-[assembly: AssemblyTitle("Blip Empfänger")]
-[assembly: AssemblyProduct("Blip Empfänger")]
+[assembly: AssemblyTitle("HMO Empfänger")]
+[assembly: AssemblyDescription("Installiert Programme und Spiele, die Freunde per Blip schicken")]
+[assembly: AssemblyProduct("HMO Empfänger")]
 #else
-[assembly: AssemblyTitle("Blip Admin")]
-[assembly: AssemblyProduct("Blip Admin")]
+[assembly: AssemblyTitle("HMO Admin")]
+[assembly: AssemblyDescription("Baut Installationspakete für Freunde")]
+[assembly: AssemblyProduct("HMO Admin")]
 #endif
-[assembly: AssemblyVersion("2.0.0.0")]
+[assembly: AssemblyCompany("Blip Tools")]
+[assembly: AssemblyCopyright("Blip Tools")]
+[assembly: AssemblyVersion("2.0.1.0")]
+[assembly: AssemblyFileVersion("2.0.1.0")]
 
 static class Launcher
 {
@@ -30,7 +35,7 @@ static class Launcher
         string script = Path.Combine(Path.Combine(dir, "app"), Script);
         if (!File.Exists(script))
         {
-            MessageBox.Show("Programmdatei fehlt:\n" + script + "\n\nBitte neu installieren.", "Blip", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show("Programmdatei fehlt:\n" + script + "\n\nBitte neu installieren.", "HMO", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return;
         }
         string extra = "";
