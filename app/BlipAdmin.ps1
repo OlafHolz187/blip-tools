@@ -885,7 +885,7 @@ $btnBuildAll.Add_Click({
 
 # ---------------------------------------------------------------- Start
 if (Test-Path $friendsFile) {
-    try { foreach ($n in @(Get-Content $friendsFile -Raw | ConvertFrom-Json)) { if ($n) { [void]$lstF.Items.Add([string]$n) } } } catch {}
+    try { $fnames = Get-Content $friendsFile -Raw | ConvertFrom-Json; foreach ($n in @($fnames)) { if ($n) { [void]$lstF.Items.Add([string]$n) } } } catch {}
 }
 Update-ProjList
 Write-UI

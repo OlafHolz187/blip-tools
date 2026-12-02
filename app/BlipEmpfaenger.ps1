@@ -381,13 +381,13 @@ if ($TestGames) { $cfg.Games = $TestGames }
 function Save-Config { $cfg | ConvertTo-Json | Set-Content $cfgFile -Encoding UTF8 }
 
 $installed = @{}
-if (Test-Path $doneFile) { try { foreach ($k in @(Get-Content $doneFile -Raw | ConvertFrom-Json)) { if ($k) { $installed[[string]$k] = $true } } } catch {} }
+if (Test-Path $doneFile) { try { $dkeys = Get-Content $doneFile -Raw | ConvertFrom-Json; foreach ($k in @($dkeys)) { if ($k) { $installed[[string]$k] = $true } } } catch {} }
 function Save-Done { ConvertTo-Json -InputObject @($installed.Keys) | Set-Content $doneFile -Encoding UTF8 }
 
 # Liste der installierten Programme (für den Online-Status)
 $progFile = Join-Path $cfgDir 'programme.json'
 $programs = New-Object System.Collections.ArrayList
-if (Test-Path $progFile) { try { foreach ($x in @(Get-Content $progFile -Raw | ConvertFrom-Json)) { if ($x) { [void]$programs.Add([string]$x) } } } catch {} }
+if (Test-Path $progFile) { try { $plist = Get-Content $progFile -Raw | ConvertFrom-Json; foreach ($x in @($plist)) { if ($x) { [void]$programs.Add([string]$x) } } } catch {} }
 function Add-Program([string]$n) { if ($n -and -not $programs.Contains($n)) { [void]$programs.Add($n); ConvertTo-Json -InputObject @($programs) | Set-Content $progFile -Encoding UTF8 } }
 
 # ---------------------------------------------------------------- Online-Status (Firebase)
