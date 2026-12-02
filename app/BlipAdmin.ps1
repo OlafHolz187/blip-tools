@@ -299,7 +299,7 @@ $xamlStr = @"
                   <Ellipse Width="11" Height="11" HorizontalAlignment="Right" VerticalAlignment="Bottom" Stroke="#1A1B21" StrokeThickness="2" Fill="{Binding Dot}"/>
                 </Grid>
                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="10,0,0,0">
-                  <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                  <TextBlock Text="{Binding Display}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                   <TextBlock Text="{Binding Sub}" Foreground="{StaticResource Muted}" FontSize="11" TextTrimming="CharacterEllipsis"/>
                 </StackPanel>
               </Grid>
@@ -437,7 +437,8 @@ function Refresh-Friends {
         $st = Get-FriendState $n
         $dot = '#556070'; $sub = 'noch nie online'
         if ($st.Known) { if ($st.On) { $dot = '#34D399'; $sub = 'online'; if ($st.S.state -and $st.S.state -ne 'bereit') { $sub = [string]$st.S.state }; $sub += "  ·  v$($st.S.version)" } else { $dot = '#8A91A0'; $sub = 'offline  ·  ' + (Format-Ago $st.Age) } }
-        $o = [pscustomobject]@{ Name = $n; Initial = $n.Substring(0, 1).ToUpper(); Sub = $sub; Dot = $dot }
+        $disp = $n; if ($st.Known -and $st.S.nick -and ([string]$st.S.nick) -ne $n) { $disp = "$n ($([string]$st.S.nick))" }
+        $o = [pscustomobject]@{ Name = $n; Display = $disp; Initial = $n.Substring(0, 1).ToUpper(); Sub = $sub; Dot = $dot }
         [void]$script:friendItems.Add($o)
         if ($n -eq $sel) { $lstF.SelectedItem = $o }
     }
