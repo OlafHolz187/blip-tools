@@ -148,8 +148,8 @@ class SetupForm : Form
         sub = new Label { Text = uninstall ? "Programm vom PC entfernen" : Cfg.Sub, ForeColor = Pal.Muted, AutoSize = true, Location = new Point(136, 92), BackColor = Color.Transparent };
         Controls.Add(title); Controls.Add(sub);
 
-        optPanel = new Panel { Location = new Point(40, 160), Size = new Size(540, 120), BackColor = Pal.Bg };
-        var lbl = new Label { Text = "Installationsordner", ForeColor = Pal.Muted, AutoSize = true, Location = new Point(0, 0) };
+        optPanel = new Panel { Location = new Point(40, 160), Size = new Size(540, 120), BackColor = Color.Transparent };
+        var lbl = new Label { Text = "Installationsordner", ForeColor = Pal.Muted, AutoSize = true, Location = new Point(0, 0), BackColor = Color.Transparent };
         dirBox = new TextBox { Text = Cfg.DefaultDir, Location = new Point(0, 24), Width = 430, BackColor = Pal.Surface, ForeColor = Pal.Text, BorderStyle = BorderStyle.FixedSingle };
         browse = new Button { Text = "Ändern...", Location = new Point(440, 22), Size = new Size(100, 28), FlatStyle = FlatStyle.Flat, BackColor = Pal.Raised, ForeColor = Pal.Text, Cursor = Cursors.Hand };
         browse.FlatAppearance.BorderSize = 0;
@@ -161,8 +161,8 @@ class SetupForm : Form
                 if (d.ShowDialog(this) == DialogResult.OK) dirBox.Text = Path.Combine(d.SelectedPath, Path.GetFileName(Cfg.DefaultDir));
             }
         };
-        chkDesk = new CheckBox { Text = "Verknüpfung auf dem Desktop", Checked = true, AutoSize = true, Location = new Point(0, 66), FlatStyle = FlatStyle.Flat, ForeColor = Pal.Text };
-        chkStart = new CheckBox { Text = "Nach der Installation starten", Checked = true, AutoSize = true, Location = new Point(0, 92), FlatStyle = FlatStyle.Flat, ForeColor = Pal.Text };
+        chkDesk = new CheckBox { Text = "Verknüpfung auf dem Desktop", Checked = true, AutoSize = true, Location = new Point(0, 66), FlatStyle = FlatStyle.Flat, ForeColor = Pal.Text, BackColor = Pal.Bg };
+        chkStart = new CheckBox { Text = "Nach der Installation starten", Checked = true, AutoSize = true, Location = new Point(0, 92), FlatStyle = FlatStyle.Flat, ForeColor = Pal.Text, BackColor = Pal.Bg };
         optPanel.Controls.AddRange(new Control[] { lbl, dirBox, browse, chkDesk, chkStart });
         Controls.Add(optPanel);
         if (uninstall)
@@ -173,7 +173,7 @@ class SetupForm : Form
         }
 
         bar = new Bar { Location = new Point(40, 300), Size = new Size(540, 8), Visible = false };
-        status = new Label { Location = new Point(40, 316), Size = new Size(540, 22), ForeColor = Pal.Muted };
+        status = new Label { Location = new Point(40, 316), Size = new Size(540, 22), ForeColor = Pal.Muted, BackColor = Color.Transparent };
         Controls.Add(bar); Controls.Add(status);
 
         go = new FancyButton { Text = uninstall ? "Entfernen" : "Installieren", Location = new Point(400, 340), Size = new Size(180, 44) };
@@ -181,6 +181,7 @@ class SetupForm : Form
         go.Click += delegate { if (done) { Close(); return; } Run(); };
         cancel.Click += delegate { Close(); };
         Controls.Add(go); Controls.Add(cancel);
+        Shown += delegate { ActiveControl = go; dirBox.SelectionLength = 0; };
     }
 
     protected override void OnHandleCreated(EventArgs e)
