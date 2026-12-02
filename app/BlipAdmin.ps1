@@ -1,5 +1,12 @@
 ﻿# Blip Admin - Installationspakete für Freunde bauen
-# Start: BlipAdmin.bat doppelklicken
+# Start: über BlipAdmin.exe
+param([string]$BlipMode, [string]$BlipArg)
+
+# Mit Adminrechten nur zum Ersetzen der Update-Dateien gestartet:
+if ($BlipMode -eq 'applyupdate' -and $BlipArg -and (Test-Path -LiteralPath $BlipArg)) {
+    try { Get-ChildItem -LiteralPath $BlipArg -File | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $PSScriptRoot $_.Name) -Force } } catch {}
+    exit
+}
 
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing, System.IO.Compression, System.IO.Compression.FileSystem
 [System.Windows.Forms.Application]::EnableVisualStyles()
@@ -329,8 +336,19 @@ function Install-AppUpdate($info, [string[]]$files) {
             Invoke-WebRequest -Uri ($UpdateUrl + 'app/' + $f + '?t=' + [DateTime]::UtcNow.Ticks) -OutFile $dst -UseBasicParsing -TimeoutSec 120
             if ((Get-FileHash -LiteralPath $dst -Algorithm SHA256).Hash -ne $want.ToUpper()) { throw "Prüfsumme von $f stimmt nicht" }
         }
-        foreach ($f in $files) { Copy-Item -LiteralPath (Join-Path $tmp $f) -Destination (Join-Path $AppDir $f) -Force }
-        [IO.File]::WriteAllText((Join-Path $AppDir 'version.txt'), [string]$info.version)
+        [IO.File]::WriteAllText((Join-Path $tmp 'version.txt'), [string]$info.version)
+        $all = @($files) + 'version.txt'
+        $direct = $true
+        try { foreach ($f in $all) { Copy-Item -LiteralPath (Join-Path $tmp $f) -Destination (Join-Path $AppDir $f) -Force -ErrorAction Stop } }
+        catch { $direct = $false }
+        if (-not $direct) {
+            # Keine Schreibrechte (z.B. Program Files) -> einmal mit Adminrechten über die eigene EXE ersetzen
+            $exe = Get-ChildItem -LiteralPath (Split-Path $AppDir) -Filter 'Blip*.exe' -ErrorAction SilentlyContinue | Where-Object { $_.Name -notlike '*Setup*' -and $_.Name -notlike '*uninstall*' } | Select-Object -First 1
+            if (-not $exe) { throw 'Keine Schreibrechte zum Aktualisieren.' }
+            Start-Process -FilePath $exe.FullName -ArgumentList 'applyupdate', $tmp -Verb RunAs -Wait | Out-Null
+            $now = ''; for ($i = 0; $i -lt 20; $i++) { try { $now = (Get-Content (Join-Path $AppDir 'version.txt') -Raw).Trim() } catch {}; if ($now -eq [string]$info.version) { break }; Start-Sleep -Milliseconds 300 }
+            if ($now -ne [string]$info.version) { throw 'Aktualisierung abgebrochen.' }
+        }
     } finally { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
 }
 

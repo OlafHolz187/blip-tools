@@ -1,8 +1,8 @@
 {
-    "version":  "2.0.2",
-    "datum":  "2026-12-02 13:52",
+    "version":  "2.0.3",
+    "datum":  "2026-12-02 13:59",
     "files":  {
-                  "BlipEmpfaenger.ps1":  "3F2B09B404E2AE7238E433D436597B557C34287360579FCC21C6DEB23F3338A7",
-                  "BlipAdmin.ps1":  "E68F1E6DEB5AF765E67418A1AF83ED692BC445FA20E445A2484883F1B0F49B08"
+                  "BlipEmpfaenger.ps1":  "E29F198BE2BB719D0065DA2C468230A878830C37FFAC8A4EAA4CC838CBD63EEC",
+                  "BlipAdmin.ps1":  "E3B4C611A1EEEB69ACFF788756753E7C9C8E7209A6CC414669630ED522900C13"
               }
 }
