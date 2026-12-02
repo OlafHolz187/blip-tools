@@ -65,6 +65,7 @@ function Restart-App {
     [Environment]::Exit(0)
 }
 function Get-SafeKey([string]$s) { ($s -replace '[.#$\[\]/]', '_').Trim() }
+function Start-QuickAssist { try { Start-Process 'quickassist.exe' -ErrorAction Stop; return $true } catch {}; try { Start-Process 'explorer.exe' 'shell:AppsFolder\MicrosoftCorporationII.QuickAssist_8wekyb3d8bbwe!App' -ErrorAction Stop; return $true } catch {}; try { Start-Process 'ms-quick-assist:' -ErrorAction Stop; return $true } catch {}; $false }
 
 function Get-HashWithProgress($path, [scriptblock]$onProgress) {
     $sha = [Security.Cryptography.SHA256]::Create()
@@ -87,11 +88,12 @@ $friendsFile = Join-Path $baseDir 'freunde.json'
 $onlineFile  = Join-Path $baseDir 'online.json'
 New-Item -ItemType Directory -Force -Path $projDir | Out-Null
 
-$script:online = [pscustomobject]@{ firebaseUrl = ''; firebaseKey = ''; repoUrl = ''; repoDir = '' }
+$script:online = [pscustomobject]@{ firebaseUrl = ''; firebaseKey = ''; repoUrl = ''; repoDir = ''; nick = '' }
 if (Test-Path $onlineFile) {
-    try { $j = Get-Content $onlineFile -Raw | ConvertFrom-Json; foreach ($k in 'firebaseUrl', 'firebaseKey', 'repoUrl', 'repoDir') { if ($j.$k) { $script:online.$k = [string]$j.$k } } } catch { }
+    try { $j = Get-Content $onlineFile -Raw | ConvertFrom-Json; foreach ($k in 'firebaseUrl', 'firebaseKey', 'repoUrl', 'repoDir', 'nick') { if ($j.$k) { $script:online.$k = [string]$j.$k } } } catch { }
 }
 function Save-Online { $script:online | ConvertTo-Json | Set-Content $onlineFile -Encoding UTF8 }
+function Get-AdminName { if ($script:online.nick) { $script:online.nick } else { $env:USERNAME } }
 
 $types = [ordered]@{
     'Inno Setup'                               = @('inno', '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-')
@@ -159,7 +161,7 @@ function New-Package($friend, $outFile, $hash) {
     $p = $script:proj
     $instv = ''; if (-not (Test-Portable $p.typ)) { $instv = $p.installer }
     $m = [ordered]@{
-        format = 1; name = $p.name; von = $env:USERNAME; fuer = $friend; erstellt = (Get-Date -Format 'dd.MM.yyyy HH:mm')
+        format = 1; name = $p.name; von = (Get-AdminName); fuer = $friend; erstellt = (Get-Date -Format 'dd.MM.yyyy HH:mm')
         archiv = [IO.Path]::GetFileName($p.archiv); sha256 = $hash; groesse = (Get-Item -LiteralPath $p.archiv).Length; archivExtern = $true
         passwort = [string]$p.passwort; entpacker = ''; installer = $instv; installerTyp = $p.typ; parameter = $p.parameter
         installOrdner = $p.installOrdner; ordnerUebergeben = [bool]$p.uebergeben
@@ -293,9 +295,11 @@ $xamlStr = @"
           </ListBox>
           <TextBlock x:Name="lblFInfo" Grid.Row="2" Foreground="{StaticResource Muted}" FontSize="11" TextWrapping="Wrap" Margin="4,8" MinHeight="40"/>
           <Grid Grid.Row="3">
-            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-            <TextBox x:Name="txtF" Grid.Row="0" Margin="0,0,0,8"/>
-            <StackPanel Grid.Row="1" Orientation="Horizontal">
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <Button x:Name="btnQA" Grid.Row="0" Style="{StaticResource Glass}" Height="34" Margin="0,0,0,10" Visibility="Collapsed">
+              <StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe Fluent Icons,Segoe MDL2 Assets" Text="&#xE8F2;" Margin="0,0,8,0"/><TextBlock x:Name="lblQA" Text="Schnellhilfe verbinden"/></StackPanel></Button>
+            <TextBox x:Name="txtF" Grid.Row="1" Margin="0,0,0,8"/>
+            <StackPanel Grid.Row="2" Orientation="Horizontal">
               <Button x:Name="btnFAdd" Style="{StaticResource Glass}" Content="Hinzufügen" Width="118" Margin="0,0,8,0"/>
               <Button x:Name="btnFDel" Style="{StaticResource Glass}" Content="Entfernen" Width="100"/>
             </StackPanel>
@@ -390,6 +394,7 @@ $cmbInst = E cmbInst; $cmbType = E cmbType; $txtParam = E txtParam; $txtDir = E 
 $cmbVExe = E cmbVExe; $txtVName = E txtVName; $lstA = E lstA; $grid = E grid; $lblRules = E lblRules
 $btnRDel = E btnRDel; $btnRAll = E btnRAll; $btnBuild = E btnBuild; $btnBuildAll = E btnBuildAll; $lblStatus = E lblStatus
 $btnInstaller = E btnInstaller; $btnPublish = E btnPublish; $btnSettings = E btnSettings
+$btnQA = E btnQA; $lblQA = E lblQA
 $lblOnline = E lblOnline; $lblVer = E lblVer
 $lblVer.Text = "v$AppVersion"
 
@@ -515,8 +520,10 @@ function Update-FriendInfo {
     $s = $st.S
     $l = if ($st.On) { '● Online' } else { '○ Offline (' + (Format-Ago $st.Age) + ')' }
     $l += "  ·  v$($s.version)"; if ($s.admin) { $l += '  ·  Admin' }
+    if ($s.nick -and $s.nick -ne $n) { $l = "Nickname: $($s.nick)`n" + $l }
     $inst = @($s.installed | Where-Object { $_ })
     if ($inst.Count -gt 0) { $l += "`nInstalliert: " + ($inst -join ', ') } else { $l += "`nNoch nichts installiert" }
+    if ($s.helpCode) { $l += "`n⚡ Schnellhilfe-Code: $($s.helpCode)"; $lblQA.Text = "Schnellhilfe: Code $($s.helpCode) nutzen"; $btnQA.Visibility = 'Visible' } else { $btnQA.Visibility = 'Collapsed' }
     $lblFInfo.Text = $l
 }
 function Update-Status {
@@ -588,6 +595,13 @@ $btnFDel.Add_Click({
     if ([System.Windows.Forms.MessageBox]::Show("'$n' aus der Freundesliste entfernen?", 'Entfernen', 'YesNo', 'Question') -ne 'Yes') { return }
     $script:currentFriend = $null; $script:friendNames.Remove($n); Save-Friends; Refresh-Friends; Show-Rules
 })
+$btnQA.Add_Click({
+    $n = $null; if ($lstF.SelectedItem) { $n = $lstF.SelectedItem.Name }
+    $code = ''; if ($n) { $st = Get-FriendState $n; if ($st.S -and $st.S.helpCode) { $code = [string]$st.S.helpCode } }
+    if ($code) { try { [System.Windows.Forms.Clipboard]::SetText($code) } catch {} }
+    [void](Start-QuickAssist)
+    if ($code) { [void][System.Windows.Forms.MessageBox]::Show("Die Windows-Schnellhilfe wurde geöffnet.`nDer Code '$code' ist in der Zwischenablage - mit Strg+V einfügen.", 'Schnellhilfe') }
+})
 
 function Test-Repo {
     $d = $script:online.repoDir
@@ -640,28 +654,29 @@ $btnInstaller.Add_Click({
     Set-Status 'Installer fertig.'; Start-Process explorer.exe (Join-Path $d 'dist')
 })
 $btnSettings.Add_Click({
-    [xml]$sx = @"
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Title="Einstellungen" Width="640" Height="340" Background="#1A1B21" Foreground="White" WindowStartupLocation="CenterOwner" FontFamily="Segoe UI">
+    $sx = @"
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Title="Einstellungen" Width="640" Height="410" Background="#1A1B21" Foreground="White" WindowStartupLocation="CenterOwner" FontFamily="Segoe UI">
   <StackPanel Margin="20">
-    <TextBlock Text="Online-Einstellungen" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,14"/>
-    <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="160"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Grid.RowDefinitions><RowDefinition Height="40"/><RowDefinition Height="40"/><RowDefinition Height="40"/><RowDefinition Height="40"/></Grid.RowDefinitions>
-      <TextBlock Text="Firebase-Datenbank" VerticalAlignment="Center"/><TextBox x:Name="s_fu" Grid.Column="1" VerticalAlignment="Center" Height="28"/>
-      <TextBlock Grid.Row="1" Text="Geheimer Schlüssel" VerticalAlignment="Center"/><TextBox x:Name="s_fk" Grid.Row="1" Grid.Column="1" VerticalAlignment="Center" Height="28" IsReadOnly="True"/>
-      <TextBlock Grid.Row="2" Text="GitHub-Repository" VerticalAlignment="Center"/><TextBox x:Name="s_ru" Grid.Row="2" Grid.Column="1" VerticalAlignment="Center" Height="28"/>
-      <TextBlock Grid.Row="3" Text="Projektordner" VerticalAlignment="Center"/><TextBox x:Name="s_rd" Grid.Row="3" Grid.Column="1" VerticalAlignment="Center" Height="28"/>
+    <TextBlock Text="Einstellungen" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,14"/>
+    <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="160"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Grid.RowDefinitions><RowDefinition Height="40"/><RowDefinition Height="40"/><RowDefinition Height="40"/><RowDefinition Height="40"/><RowDefinition Height="40"/></Grid.RowDefinitions>
+      <TextBlock Text="Mein Nickname" VerticalAlignment="Center"/><TextBox x:Name="s_nick" Grid.Column="1" VerticalAlignment="Center" Height="28"/>
+      <TextBlock Grid.Row="1" Text="Firebase-Datenbank" VerticalAlignment="Center"/><TextBox x:Name="s_fu" Grid.Row="1" Grid.Column="1" VerticalAlignment="Center" Height="28"/>
+      <TextBlock Grid.Row="2" Text="Geheimer Schlüssel" VerticalAlignment="Center"/><TextBox x:Name="s_fk" Grid.Row="2" Grid.Column="1" VerticalAlignment="Center" Height="28" IsReadOnly="True"/>
+      <TextBlock Grid.Row="3" Text="GitHub-Repository" VerticalAlignment="Center"/><TextBox x:Name="s_ru" Grid.Row="3" Grid.Column="1" VerticalAlignment="Center" Height="28"/>
+      <TextBlock Grid.Row="4" Text="Projektordner" VerticalAlignment="Center"/><TextBox x:Name="s_rd" Grid.Row="4" Grid.Column="1" VerticalAlignment="Center" Height="28"/>
     </Grid>
-    <TextBlock Foreground="#9AA3B2" FontSize="11" TextWrapping="Wrap" Margin="0,10" Text="Der Schlüssel steckt in jedem Paket und landet nie auf GitHub."/>
+    <TextBlock Foreground="#9AA3B2" FontSize="11" TextWrapping="Wrap" Margin="0,10" Text="Dein Nickname steht als Absender in den Paketen. Der Schlüssel steckt in jedem Paket und landet nie auf GitHub."/>
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
       <Button x:Name="s_cancel" Content="Abbrechen" Width="110" Height="34" Margin="0,0,10,0"/><Button x:Name="s_ok" Content="Speichern" Width="130" Height="34"/>
     </StackPanel>
   </StackPanel>
 </Window>
 "@
-    $sw = [Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader $sx)); $sw.Owner = $win
-    $sw.FindName('s_fu').Text = $script:online.firebaseUrl; $sw.FindName('s_fk').Text = $script:online.firebaseKey
+    $sw = [Windows.Markup.XamlReader]::Parse($sx); $sw.Owner = $win
+    $sw.FindName('s_nick').Text = $script:online.nick; $sw.FindName('s_fu').Text = $script:online.firebaseUrl; $sw.FindName('s_fk').Text = $script:online.firebaseKey
     $sw.FindName('s_ru').Text = $script:online.repoUrl; $sw.FindName('s_rd').Text = $script:online.repoDir
     $sw.FindName('s_cancel').Add_Click({ $sw.Close() })
-    $sw.FindName('s_ok').Add_Click({ $script:online.firebaseUrl = $sw.FindName('s_fu').Text.Trim(); $script:online.repoUrl = $sw.FindName('s_ru').Text.Trim(); $script:online.repoDir = $sw.FindName('s_rd').Text.Trim(); Save-Online; $sw.Close(); Update-Status })
+    $sw.FindName('s_ok').Add_Click({ $script:online.nick = $sw.FindName('s_nick').Text.Trim(); $script:online.firebaseUrl = $sw.FindName('s_fu').Text.Trim(); $script:online.repoUrl = $sw.FindName('s_ru').Text.Trim(); $script:online.repoDir = $sw.FindName('s_rd').Text.Trim(); Save-Online; $sw.Close(); Update-Status })
     [void]$sw.ShowDialog()
 })
 
