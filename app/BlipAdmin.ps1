@@ -14,8 +14,12 @@ if (-not ('Blip.Glass' -as [type])) {
 [DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(IntPtr h, int a, ref int v, int s);
 [StructLayout(LayoutKind.Sequential)] public struct MARGINS { public int L, R, T, B; }
 [DllImport("dwmapi.dll")] public static extern int DwmExtendFrameIntoClientArea(IntPtr h, ref MARGINS m);
+[DllImport("shell32.dll", CharSet = CharSet.Unicode)] public static extern int SetCurrentProcessExplicitAppUserModelID(string id);
+[DllImport("user32.dll")] public static extern System.IntPtr SendMessage(System.IntPtr h, int msg, System.IntPtr w, System.IntPtr l);
 '@
 }
+# Eigene App-Kennung, damit die Taskleiste das Foto-Icon zeigt statt des PowerShell-Icons
+try { [void][Blip.Glass]::SetCurrentProcessExplicitAppUserModelID('HMO.Admin') } catch {}
 
 # ================================================================ Online: Updates
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
@@ -717,6 +721,8 @@ $win.Add_SourceInitialized({
     $dark = 1; [void][Blip.Glass]::DwmSetWindowAttribute($h, 20, [ref]$dark, 4)
     $m = New-Object Blip.Glass+MARGINS; $m.L = -1; $m.R = -1; $m.T = -1; $m.B = -1; [void][Blip.Glass]::DwmExtendFrameIntoClientArea($h, [ref]$m)
     $bd = 3; [void][Blip.Glass]::DwmSetWindowAttribute($h, 38, [ref]$bd, 4)
+
+    try { if (Test-Path $logoPath) { $tbmp = New-Object System.Drawing.Bitmap $logoPath; $hic = $tbmp.GetHicon(); [void][Blip.Glass]::SendMessage($h, 0x80, [IntPtr]1, $hic); [void][Blip.Glass]::SendMessage($h, 0x80, [IntPtr]0, $hic) } } catch {}
 })
 $script:statusTimer = New-Object System.Windows.Threading.DispatcherTimer
 $script:statusTimer.Interval = [TimeSpan]::FromSeconds(15)
