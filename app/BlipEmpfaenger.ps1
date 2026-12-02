@@ -72,11 +72,11 @@ if (Test-Path $progFile) { try { $plist = Get-Content $progFile -Raw | ConvertFr
 function Add-Program([string]$n) { if ($n -and -not $programs.Contains($n)) { [void]$programs.Add($n); ConvertTo-Json -InputObject @($programs) | Set-Content $progFile -Encoding UTF8 } }
 
 # ---------------------------------------------------------------- Online-Status (Firebase)
-$script:stateText = 'bereit'; $script:helpCode = ''
+$script:stateText = 'bereit'; $script:helpRequest = 0
 function Get-DisplayName { if ($cfg.Nick) { $cfg.Nick } elseif ($cfg.Name) { $cfg.Name } else { $env:USERNAME } }
 function Send-Status([string]$state) {
     if (-not $cfg.OnlineUrl -or -not $cfg.OnlineKey -or -not $cfg.Name) { return $false }
-    $body = [ordered]@{ name = $cfg.Name; nick = (Get-DisplayName); version = $AppVersion; online = ($state -ne 'offline'); state = $state; seen = @{ '.sv' = 'timestamp' }; installed = @($programs); helpCode = $script:helpCode; admin = (New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator) }
+    $body = [ordered]@{ name = $cfg.Name; nick = (Get-DisplayName); version = $AppVersion; online = ($state -ne 'offline'); state = $state; seen = @{ '.sv' = 'timestamp' }; installed = @($programs); helpRequest = $script:helpRequest; admin = (New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator) }
     $json = ConvertTo-Json -InputObject $body -Depth 4 -Compress
     $uri = "$($cfg.OnlineUrl.TrimEnd('/'))/$($cfg.OnlineKey)/status/$(Get-SafeKey $cfg.Name).json"
     try { Invoke-RestMethod -Method Put -Uri $uri -Body ([Text.Encoding]::UTF8.GetBytes($json)) -ContentType 'application/json; charset=utf-8' -TimeoutSec 5 | Out-Null; return $true } catch { return $false }
@@ -87,6 +87,10 @@ function Update-OnlineFromManifest($m) {
     if (-not $cfg.Name -and $m.fuer) { $cfg.Name = [string]$m.fuer; $changed = $true }
     if ($changed) { Save-Config }; $changed
 }
+# IT-Hilfe: der Admin legt den Schnellhilfe-Code unter codes/<name> ab, der Empfänger holt ihn
+function Get-CodeUri { "$($cfg.OnlineUrl.TrimEnd('/'))/$($cfg.OnlineKey)/codes/$(Get-SafeKey $cfg.Name).json" }
+function Clear-AdminCode { try { Invoke-RestMethod -Method Delete -Uri (Get-CodeUri) -TimeoutSec 5 | Out-Null } catch {} }
+function Get-AdminCode { try { $r = Invoke-RestMethod -Uri (Get-CodeUri) -TimeoutSec 5 -UseBasicParsing; if ($r -and $r.code) { return [string]$r.code } } catch {}; '' }
 
 # ---------------------------------------------------------------- Autostart (geplante Aufgabe, läuft ohne UAC beim Anmelden)
 $taskName = 'HMO Empfaenger Autostart'
@@ -260,13 +264,13 @@ $xamlStr = @"
   Title="HMO Empfänger" Width="1040" Height="820" MinWidth="900" MinHeight="680" Background="Transparent"
   WindowStartupLocation="CenterScreen" TextOptions.TextFormattingMode="Display" FontFamily="Segoe UI" Foreground="White">
   <Window.Resources>
-    <SolidColorBrush x:Key="Muted" Color="#9AA3B2"/>
+    <SolidColorBrush x:Key="Muted" Color="#CBBEEA"/>
     <Style TargetType="TextBlock"><Setter Property="Foreground" Value="White"/></Style>
-    <Style x:Key="Cap" TargetType="TextBlock"><Setter Property="Foreground" Value="{StaticResource Muted}"/><Setter Property="FontSize" Value="11"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+    <Style x:Key="Cap" TargetType="TextBlock"><Setter Property="Foreground" Value="{StaticResource Muted}"/><Setter Property="FontSize" Value="11.5"/><Setter Property="FontWeight" Value="Bold"/></Style>
     <Style x:Key="Card" TargetType="Border">
       <Setter Property="CornerRadius" Value="18"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Padding" Value="16"/>
-      <Setter Property="Background"><Setter.Value><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#26FFFFFF" Offset="0"/><GradientStop Color="#0CFFFFFF" Offset="1"/></LinearGradientBrush></Setter.Value></Setter>
-      <Setter Property="BorderBrush"><Setter.Value><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#70FFFFFF" Offset="0"/><GradientStop Color="#15FFFFFF" Offset="1"/></LinearGradientBrush></Setter.Value></Setter>
+      <Setter Property="Background"><Setter.Value><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#662E1452" Offset="0"/><GradientStop Color="#66190A34" Offset="1"/></LinearGradientBrush></Setter.Value></Setter>
+      <Setter Property="BorderBrush"><Setter.Value><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#80CBA6FF" Offset="0"/><GradientStop Color="#20CBA6FF" Offset="1"/></LinearGradientBrush></Setter.Value></Setter>
     </Style>
     <Style x:Key="Glass" TargetType="Button">
       <Setter Property="Foreground" Value="White"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Height" Value="38"/>
@@ -301,12 +305,12 @@ $xamlStr = @"
           <Trigger Property="IsChecked" Value="True"><Setter TargetName="kn" Property="HorizontalAlignment" Value="Right"/><Setter TargetName="kn" Property="Margin" Value="0,0,3,0"/>
             <Setter TargetName="tr" Property="Background"><Setter.Value><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#5C7CFA" Offset="0"/><GradientStop Color="#A855F7" Offset="1"/></LinearGradientBrush></Setter.Value></Setter></Trigger>
         </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
-    <Style TargetType="TextBox"><Setter Property="Background" Value="#22000000"/><Setter Property="Foreground" Value="White"/><Setter Property="BorderBrush" Value="#40FFFFFF"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Padding" Value="6,4"/><Setter Property="Height" Value="30"/><Setter Property="CaretBrush" Value="White"/></Style>
+    <Style TargetType="TextBox"><Setter Property="Background" Value="#55160A2E"/><Setter Property="Foreground" Value="White"/><Setter Property="BorderBrush" Value="#55CBA6FF"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Padding" Value="6,4"/><Setter Property="Height" Value="30"/><Setter Property="CaretBrush" Value="White"/></Style>
   </Window.Resources>
 
   <Grid>
-    <!-- Blau->Lila Verlauf über dem Acrylic -->
-    <Border><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#3A2B4A80" Offset="0"/><GradientStop Color="#3A5A2B80" Offset="1"/></LinearGradientBrush></Border.Background></Border>
+    <!-- Lila Verlauf über dem Acrylic -->
+    <Border><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#574B1D95" Offset="0"/><GradientStop Color="#57431276" Offset="0.5"/><GradientStop Color="#579A2BC0" Offset="1"/></LinearGradientBrush></Border.Background></Border>
     <Grid Margin="16">
       <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
 
@@ -319,9 +323,9 @@ $xamlStr = @"
             <TextBlock Text="Pakete von deinen Freunden automatisch installieren" Foreground="{StaticResource Muted}" FontSize="12"/>
           </StackPanel>
           <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-            <Border CornerRadius="9" Background="#22FFFFFF" Padding="10,6" Margin="0,0,8,0"><TextBlock x:Name="lblOnline" Text="..." Foreground="{StaticResource Muted}" FontWeight="SemiBold"/></Border>
-            <Border CornerRadius="9" Background="#22FFFFFF" Padding="10,6" Margin="0,0,8,0"><TextBlock x:Name="lblVer" Foreground="{StaticResource Muted}" FontWeight="SemiBold"/></Border>
-            <Border x:Name="pillAdmin" CornerRadius="9" Background="#22FFFFFF" Padding="10,6"><TextBlock x:Name="lblAdmin" FontWeight="SemiBold"/></Border>
+            <Border CornerRadius="9" Background="#44241046" Padding="10,6" Margin="0,0,8,0"><TextBlock x:Name="lblOnline" Text="..." Foreground="{StaticResource Muted}" FontWeight="SemiBold"/></Border>
+            <Border CornerRadius="9" Background="#44241046" Padding="10,6" Margin="0,0,8,0"><TextBlock x:Name="lblVer" Foreground="{StaticResource Muted}" FontWeight="SemiBold"/></Border>
+            <Border x:Name="pillAdmin" CornerRadius="9" Background="#44241046" Padding="10,6"><TextBlock x:Name="lblAdmin" FontWeight="SemiBold"/></Border>
           </StackPanel>
         </Grid>
       </Border>
@@ -348,8 +352,8 @@ $xamlStr = @"
         <Border Style="{StaticResource Card}">
           <DockPanel>
             <TextBlock DockPanel.Dock="Top" Text="EMPFANGENE PAKETE" Style="{StaticResource Cap}" Margin="0,0,0,8"/>
-            <DataGrid x:Name="grid" AutoGenerateColumns="False" Background="Transparent" BorderThickness="0" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#18FFFFFF" HeadersVisibility="Column" RowBackground="#10FFFFFF" AlternatingRowBackground="#06FFFFFF" IsReadOnly="True" Foreground="White" SelectionMode="Single" RowHeight="30">
-              <DataGrid.ColumnHeaderStyle><Style TargetType="DataGridColumnHeader"><Setter Property="Background" Value="#20FFFFFF"/><Setter Property="Foreground" Value="#9AA3B2"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="FontSize" Value="11"/><Setter Property="Padding" Value="10,6"/><Setter Property="BorderThickness" Value="0"/></Style></DataGrid.ColumnHeaderStyle>
+            <DataGrid x:Name="grid" AutoGenerateColumns="False" Background="Transparent" BorderThickness="0" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#18FFFFFF" HeadersVisibility="Column" RowBackground="#22321E57" AlternatingRowBackground="#11321E57" IsReadOnly="True" Foreground="White" SelectionMode="Single" RowHeight="30">
+              <DataGrid.ColumnHeaderStyle><Style TargetType="DataGridColumnHeader"><Setter Property="Background" Value="#20FFFFFF"/><Setter Property="Foreground" Value="#CBBEEA"/><Setter Property="FontWeight" Value="Bold"/><Setter Property="FontSize" Value="11.5"/><Setter Property="Padding" Value="10,6"/><Setter Property="BorderThickness" Value="0"/></Style></DataGrid.ColumnHeaderStyle>
               <DataGrid.CellStyle><Style TargetType="DataGridCell"><Setter Property="BorderThickness" Value="0"/><Setter Property="Padding" Value="8,0"/><Setter Property="Foreground" Value="White"/><Style.Triggers><Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="#405C7CFA"/><Setter Property="Foreground" Value="White"/></Trigger></Style.Triggers></Style></DataGrid.CellStyle>
               <DataGrid.Columns>
                 <DataGridTextColumn Header="Programm" Binding="{Binding Name}" Width="2*"/>
@@ -365,7 +369,7 @@ $xamlStr = @"
           <Grid>
             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
             <TextBlock Grid.Row="0" Text="DETAILS" Style="{StaticResource Cap}" Margin="0,0,0,8"/>
-            <TextBox x:Name="txtLog" Grid.Row="1" IsReadOnly="True" TextWrapping="NoWrap" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Background="#18000000" BorderThickness="0" FontFamily="Consolas" Foreground="White" Height="Auto"/>
+            <TextBox x:Name="txtLog" Grid.Row="1" IsReadOnly="True" TextWrapping="NoWrap" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Background="#55140826" BorderThickness="0" FontFamily="Consolas" FontSize="12.5" Foreground="White" Height="Auto"/>
             <Grid Grid.Row="2" Margin="0,8,0,0">
               <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
               <TextBlock Text="Installieren nach:" VerticalAlignment="Center" Margin="0,0,8,0"/>
@@ -390,7 +394,7 @@ $xamlStr = @"
           <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
           <Button x:Name="btnHelp" Grid.Row="0" Grid.Column="0" Style="{StaticResource Glass}" Height="40" Margin="0,0,6,6">
-            <StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe Fluent Icons,Segoe MDL2 Assets" Text="&#xE8F2;" Margin="0,0,8,0"/><TextBlock Text="Schnellhilfe starten + Code senden"/></StackPanel></Button>
+            <StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe Fluent Icons,Segoe MDL2 Assets" Text="&#xE8F2;" Margin="0,0,8,0"/><TextBlock Text="IT-Hilfe anfordern"/></StackPanel></Button>
           <Button x:Name="btnBlip" Grid.Row="0" Grid.Column="1" Style="{StaticResource Glass}" Height="40" Margin="6,0,0,6">
             <StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe Fluent Icons,Segoe MDL2 Assets" Text="&#xE838;" Margin="0,0,8,0"/><TextBlock Text="Blip öffnen"/></StackPanel></Button>
           <Button x:Name="btnFolder" Grid.Row="1" Grid.Column="0" Style="{StaticResource Glass}" Height="40" Margin="0,0,6,0">
@@ -400,6 +404,10 @@ $xamlStr = @"
         </Grid>
       </Border>
     </Grid>
+    <Grid x:Name="eggOverlay" Visibility="Collapsed" Background="#E6000000">
+      <MediaElement x:Name="eggVideo" LoadedBehavior="Manual" UnloadedBehavior="Stop" Stretch="Uniform" Margin="30"/>
+      <TextBlock Text="● klick zum Schließen" Foreground="#99FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,18" FontSize="13"/>
+    </Grid>
   </Grid>
 </Window>
 "@
@@ -408,7 +416,7 @@ try { $win = [Windows.Markup.XamlReader]::Parse($xamlStr) } catch { $ix = $_.Exc
 function E($n) { $win.FindName($n) }
 $grid = E grid; $txtLog = E txtLog; $prog = E prog; $progLabel = E progLabel
 $btnInstall = E btnInstall; $btnTrash = E btnTrash; $txtTarget = E txtTarget; $btnTarget = E btnTarget; $btnTargetReset = E btnTargetReset
-$lblOnline = E lblOnline; $lblVer = E lblVer; $lblAdmin = E lblAdmin
+$lblOnline = E lblOnline; $lblVer = E lblVer; $lblAdmin = E lblAdmin; $pillAdmin = E pillAdmin; $eggOverlay = E eggOverlay; $eggVideo = E eggVideo
 $txtNick = E txtNick; $btnNick = E btnNick; $tglAuto = E tglAuto; $tglDel = E tglDel
 $btnHelp = E btnHelp; $btnBlip = E btnBlip; $btnFolder = E btnFolder; $btnGames = E btnGames; $lblFolder = E lblFolder; $lblGames = E lblGames
 $script:logBox = $txtLog; $script:prog = $prog; $script:progLabel = $progLabel
@@ -527,15 +535,34 @@ $btnBlip.Add_Click({
     if ($lnk) { Start-Process $lnk.FullName } else { [void][System.Windows.Forms.MessageBox]::Show('Blip wurde nicht gefunden. Bitte Blip manuell öffnen.', 'Blip') }
 })
 $btnHelp.Add_Click({
-    if (-not (Start-QuickAssist)) { [void][System.Windows.Forms.MessageBox]::Show('Windows-Schnellhilfe konnte nicht gestartet werden. Bitte im Startmenü nach "Schnellhilfe" suchen.', 'Schnellhilfe'); return }
-    Add-Type -AssemblyName Microsoft.VisualBasic
-    $code = [Microsoft.VisualBasic.Interaction]::InputBox("Die Schnellhilfe wurde geöffnet.`n`nGib hier den 6-stelligen Code ein, den du siehst, damit dein Admin ihn bekommt:", 'Code an Admin senden', '')
-    if ($code) { $script:helpCode = $code.Trim(); if (Send-Status $script:stateText) { [void][System.Windows.Forms.MessageBox]::Show('Code gesendet. Dein Admin kann sich jetzt verbinden.', 'Gesendet') } else { [void][System.Windows.Forms.MessageBox]::Show('Code konnte nicht gesendet werden (kein Online-Zugang). Schick ihn deinem Admin direkt.', 'Hinweis') } }
+    if (-not $cfg.OnlineKey -or -not $cfg.Name) { [void][System.Windows.Forms.MessageBox]::Show('Online-Zugang fehlt. Du musst erst ein Paket von deinem Admin bekommen haben.', 'IT-Hilfe'); return }
+    Clear-AdminCode
+    $script:helpRequest = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+    if (Send-Status $script:stateText) {
+        $script:helpPoll.Start()
+        [void][System.Windows.Forms.MessageBox]::Show("Deine IT-Hilfe-Anfrage wurde an deinen Admin geschickt.`n`nSobald er dir einen Code schickt, öffnet sich die Windows-Schnellhilfe und der Code erscheint hier. Lass dieses Fenster offen.", 'IT-Hilfe angefordert')
+    } else { [void][System.Windows.Forms.MessageBox]::Show('Anfrage konnte nicht gesendet werden (keine Verbindung).', 'IT-Hilfe') }
+})
+
+# ---------------- Foto als Fenster-Icon (Titelleiste + Taskleiste)
+try { if (Test-Path $logoPath) { $bi = New-Object System.Windows.Media.Imaging.BitmapImage; $bi.BeginInit(); $bi.CacheOption = 'OnLoad'; $bi.UriSource = [Uri]$logoPath; $bi.EndInit(); $bi.Freeze(); $win.Icon = $bi } } catch {}
+
+# ---------------- Easter Egg: 5x oben rechts auf den Admin-Status
+$script:eggClicks = 0; $script:eggLast = [DateTime]::MinValue
+$eggFile = Join-Path $AppDir 'easter.mp4'
+function Close-Egg { try { $eggVideo.Stop() } catch {}; $eggOverlay.Visibility = 'Collapsed'; $eggVideo.Source = $null }
+$eggOverlay.Add_MouseLeftButtonUp({ Close-Egg })
+$eggVideo.Add_MediaEnded({ Close-Egg })
+$pillAdmin.Add_MouseLeftButtonUp({
+    $now = [DateTime]::Now
+    if (($now - $script:eggLast).TotalSeconds -gt 2) { $script:eggClicks = 0 }
+    $script:eggLast = $now; $script:eggClicks++
+    if ($script:eggClicks -ge 5) { $script:eggClicks = 0; if (Test-Path $eggFile) { $eggVideo.Source = [Uri]$eggFile; $eggOverlay.Visibility = 'Visible'; $eggVideo.Position = [TimeSpan]::Zero; $eggVideo.Play() } }
 })
 
 # ---------------- Tray-Icon
 $script:notify = New-Object System.Windows.Forms.NotifyIcon
-try { $ico = Join-Path $AppDir 'BlipEmpfaenger.exe'; $exe2 = Join-Path (Split-Path $AppDir) 'BlipEmpfaenger.exe'; if (Test-Path $exe2) { $script:notify.Icon = [System.Drawing.Icon]::ExtractAssociatedIcon($exe2) } else { $script:notify.Icon = [System.Drawing.SystemIcons]::Application } } catch { $script:notify.Icon = [System.Drawing.SystemIcons]::Application }
+try { if (Test-Path $logoPath) { $tb = New-Object System.Drawing.Bitmap $logoPath; $script:notify.Icon = [System.Drawing.Icon]::FromHandle($tb.GetHicon()) } else { $exe2 = Join-Path (Split-Path $AppDir) 'BlipEmpfaenger.exe'; if (Test-Path $exe2) { $script:notify.Icon = [System.Drawing.Icon]::ExtractAssociatedIcon($exe2) } else { $script:notify.Icon = [System.Drawing.SystemIcons]::Application } } } catch { $script:notify.Icon = [System.Drawing.SystemIcons]::Application }
 $script:notify.Text = 'HMO Empfänger'; $script:notify.Visible = $true
 $menu = New-Object System.Windows.Forms.ContextMenuStrip
 $miOpen = $menu.Items.Add('Öffnen'); $miExit = $menu.Items.Add('Beenden')
@@ -559,6 +586,16 @@ $win.Add_Closing({ param($s, $e) if (-not $script:reallyClose) { $e.Cancel = $tr
 $script:pkgTimer = New-Object System.Windows.Threading.DispatcherTimer; $script:pkgTimer.Interval = [TimeSpan]::FromSeconds(3); $script:pkgTimer.Add_Tick({ if (-not $script:busy) { Update-List $true } })
 $script:hbTimer = New-Object System.Windows.Threading.DispatcherTimer; $script:hbTimer.Interval = [TimeSpan]::FromSeconds(30); $script:hbTimer.Add_Tick({ $script:onlineOk = Send-Status $script:stateText; Update-OnlinePill })
 $script:updTimer = New-Object System.Windows.Threading.DispatcherTimer; $script:updTimer.Interval = [TimeSpan]::FromMinutes(30); $script:updTimer.Add_Tick({ if (-not $script:busy) { $info = Get-UpdateInfo; if ($info) { $lblVer.Text = "Update v$($info.version)..."; try { Install-AppUpdate $info @('BlipEmpfaenger.ps1', 'logo.png'); [void](Send-Status 'offline'); Restart-App } catch { $lblVer.Text = "v$AppVersion" } } } })
+# IT-Hilfe: auf den Code vom Admin warten
+$script:helpPoll = New-Object System.Windows.Threading.DispatcherTimer; $script:helpPoll.Interval = [TimeSpan]::FromSeconds(4)
+$script:helpPoll.Add_Tick({
+    $c = Get-AdminCode
+    if ($c) {
+        $script:helpPoll.Stop(); $script:helpRequest = 0; [void](Send-Status $script:stateText); Clear-AdminCode
+        [void](Start-QuickAssist)
+        [void][System.Windows.Forms.MessageBox]::Show("Dein Admin hat dir diesen Code geschickt:`n`n        $c`n`nGib ihn in der Windows-Schnellhilfe unter 'Code eingeben' ein, damit sich dein Admin verbinden kann.", 'Code vom Admin', 'OK', 'Information')
+    }
+})
 
 $win.Add_Loaded({
     if ($script:startTray) { $win.Hide() }
@@ -567,7 +604,7 @@ $win.Add_Loaded({
     $info = Get-UpdateInfo; if ($info) { $lblVer.Text = "Update v$($info.version)..."; try { Install-AppUpdate $info @('BlipEmpfaenger.ps1', 'logo.png'); [void](Send-Status 'offline'); Restart-App } catch { $lblVer.Text = "v$AppVersion" } }
     $script:updTimer.Start()
 })
-$win.Add_Closed({ $script:pkgTimer.Stop(); $script:hbTimer.Stop(); $script:updTimer.Stop(); [void](Send-Status 'offline'); if ($script:notify) { $script:notify.Visible = $false; $script:notify.Dispose() } })
+$win.Add_Closed({ $script:pkgTimer.Stop(); $script:hbTimer.Stop(); $script:updTimer.Stop(); $script:helpPoll.Stop(); [void](Send-Status 'offline'); if ($script:notify) { $script:notify.Visible = $false; $script:notify.Dispose() } })
 
 $app = New-Object System.Windows.Application
 [void]$app.Run($win)

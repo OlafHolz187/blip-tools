@@ -66,6 +66,14 @@ function Restart-App {
 }
 function Get-SafeKey([string]$s) { ($s -replace '[.#$\[\]/]', '_').Trim() }
 function Start-QuickAssist { try { Start-Process 'quickassist.exe' -ErrorAction Stop; return $true } catch {}; try { Start-Process 'explorer.exe' 'shell:AppsFolder\MicrosoftCorporationII.QuickAssist_8wekyb3d8bbwe!App' -ErrorAction Stop; return $true } catch {}; try { Start-Process 'ms-quick-assist:' -ErrorAction Stop; return $true } catch {}; $false }
+# Admin legt den Schnellhilfe-Code unter codes/<freund> ab; der Empfänger holt ihn
+function Send-AdminCode([string]$friend, [string]$code) {
+    $o = $script:online; if (-not $o.firebaseUrl -or -not $o.firebaseKey) { return $false }
+    $uri = "$($o.firebaseUrl.TrimEnd('/'))/$($o.firebaseKey)/codes/$(Get-SafeKey $friend).json"
+    $json = ConvertTo-Json -InputObject ([ordered]@{ code = $code; ts = (Get-Date -Format 's') }) -Compress
+    try { Invoke-RestMethod -Method Put -Uri $uri -Body ([Text.Encoding]::UTF8.GetBytes($json)) -ContentType 'application/json; charset=utf-8' -TimeoutSec 5 | Out-Null; return $true } catch { return $false }
+}
+$script:notifiedHelp = @{}; $script:firstStatus = $true
 
 function Get-HashWithProgress($path, [scriptblock]$onProgress) {
     $sha = [Security.Cryptography.SHA256]::Create()
@@ -195,15 +203,15 @@ $xamlStr = @"
   Title="HMO Admin" Width="1180" Height="900" MinWidth="1000" MinHeight="760" Background="Transparent"
   WindowStartupLocation="CenterScreen" TextOptions.TextFormattingMode="Display" FontFamily="Segoe UI" Foreground="White">
   <Window.Resources>
-    <SolidColorBrush x:Key="Muted" Color="#9AA3B2"/>
+    <SolidColorBrush x:Key="Muted" Color="#CBBEEA"/>
     <LinearGradientBrush x:Key="Accent" StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#5C7CFA" Offset="0"/><GradientStop Color="#A855F7" Offset="1"/></LinearGradientBrush>
     <Style TargetType="TextBlock"><Setter Property="Foreground" Value="White"/></Style>
-    <Style x:Key="Cap" TargetType="TextBlock"><Setter Property="Foreground" Value="{StaticResource Muted}"/><Setter Property="FontSize" Value="11"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+    <Style x:Key="Cap" TargetType="TextBlock"><Setter Property="Foreground" Value="{StaticResource Muted}"/><Setter Property="FontSize" Value="11.5"/><Setter Property="FontWeight" Value="Bold"/></Style>
     <!-- Glas-Karte -->
     <Style x:Key="Card" TargetType="Border">
       <Setter Property="CornerRadius" Value="18"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Padding" Value="18"/>
-      <Setter Property="Background"><Setter.Value><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#26FFFFFF" Offset="0"/><GradientStop Color="#0CFFFFFF" Offset="1"/></LinearGradientBrush></Setter.Value></Setter>
-      <Setter Property="BorderBrush"><Setter.Value><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#70FFFFFF" Offset="0"/><GradientStop Color="#15FFFFFF" Offset="1"/></LinearGradientBrush></Setter.Value></Setter>
+      <Setter Property="Background"><Setter.Value><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#662E1452" Offset="0"/><GradientStop Color="#66190A34" Offset="1"/></LinearGradientBrush></Setter.Value></Setter>
+      <Setter Property="BorderBrush"><Setter.Value><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#80CBA6FF" Offset="0"/><GradientStop Color="#20CBA6FF" Offset="1"/></LinearGradientBrush></Setter.Value></Setter>
     </Style>
     <!-- Glas-Button mit Hover-Vergrößern -->
     <Style x:Key="Glass" TargetType="Button">
@@ -232,12 +240,12 @@ $xamlStr = @"
         </ControlTemplate></Setter.Value></Setter>
     </Style>
     <Style x:Key="Primary" TargetType="Button" BasedOn="{StaticResource Glass}"/>
-    <Style TargetType="TextBox"><Setter Property="Background" Value="#22000000"/><Setter Property="Foreground" Value="White"/><Setter Property="BorderBrush" Value="#40FFFFFF"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Padding" Value="6,4"/><Setter Property="Height" Value="30"/><Setter Property="CaretBrush" Value="White"/></Style>
+    <Style TargetType="TextBox"><Setter Property="Background" Value="#55160A2E"/><Setter Property="Foreground" Value="White"/><Setter Property="BorderBrush" Value="#55CBA6FF"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Padding" Value="6,4"/><Setter Property="Height" Value="30"/><Setter Property="CaretBrush" Value="White"/></Style>
     <Style TargetType="ComboBox"><Setter Property="Height" Value="30"/><Setter Property="Foreground" Value="Black"/></Style>
     <Style TargetType="CheckBox"><Setter Property="Foreground" Value="White"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
   </Window.Resources>
 
-  <Grid Margin="16">
+  <Grid><Border><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#574B1D95" Offset="0"/><GradientStop Color="#57431276" Offset="0.5"/><GradientStop Color="#579A2BC0" Offset="1"/></LinearGradientBrush></Border.Background></Border><Grid Margin="16">
     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
 
     <!-- Kopfzeile -->
@@ -356,7 +364,7 @@ $xamlStr = @"
                 <TextBlock DockPanel.Dock="Top" Text="Inhalt des Archivs (Doppelklick = Regel)" Foreground="{StaticResource Muted}" FontSize="11" Margin="0,0,0,4"/>
                 <ListBox x:Name="lstA" Background="#18000000" BorderThickness="0" Foreground="White"/>
               </DockPanel>
-              <DataGrid x:Name="grid" Grid.Column="2" AutoGenerateColumns="False" Background="#18000000" BorderThickness="0" GridLinesVisibility="Horizontal" HeadersVisibility="Column" RowBackground="Transparent" CanUserAddRows="True" Foreground="White">
+              <DataGrid x:Name="grid" Grid.Column="2" AutoGenerateColumns="False" Background="#44140826" BorderThickness="0" GridLinesVisibility="Horizontal" HeadersVisibility="Column" RowBackground="Transparent" CanUserAddRows="True" Foreground="White">
                 <DataGrid.Columns>
                   <DataGridTextColumn Header="Quelle im Archiv" Binding="{Binding Quelle}" Width="*"/>
                   <DataGridTextColumn Header="Ziel (leer = Installationsordner)" Binding="{Binding Ziel}" Width="*"/>
@@ -380,6 +388,7 @@ $xamlStr = @"
         <TextBlock x:Name="lblStatus" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="16,0,0,0"/>
       </StackPanel>
     </Grid>
+  </Grid>
   </Grid>
 </Window>
 "@
@@ -523,7 +532,7 @@ function Update-FriendInfo {
     if ($s.nick -and $s.nick -ne $n) { $l = "Nickname: $($s.nick)`n" + $l }
     $inst = @($s.installed | Where-Object { $_ })
     if ($inst.Count -gt 0) { $l += "`nInstalliert: " + ($inst -join ', ') } else { $l += "`nNoch nichts installiert" }
-    if ($s.helpCode) { $l += "`n⚡ Schnellhilfe-Code: $($s.helpCode)"; $lblQA.Text = "Schnellhilfe: Code $($s.helpCode) nutzen"; $btnQA.Visibility = 'Visible' } else { $btnQA.Visibility = 'Collapsed' }
+    if ($s.helpRequest) { $l += "`n⚡ hat IT-Hilfe angefordert!"; $lblQA.Text = 'IT-Hilfe: Code schicken'; $btnQA.Visibility = 'Visible' } else { $btnQA.Visibility = 'Collapsed' }
     $lblFInfo.Text = $l
 }
 function Update-Status {
@@ -533,6 +542,20 @@ function Update-Status {
     catch { $lblOnline.Text = '●  Keine Verbindung'; return }
     $new = @{}; if ($res) { foreach ($pp in $res.PSObject.Properties) { if ($pp.Value.name) { $new[[string]$pp.Value.name] = $pp.Value } } }
     $script:status = $new
+    # IT-Hilfe-Anfragen erkennen und benachrichtigen (beim ersten Durchlauf nur merken, nicht melden)
+    foreach ($nm in $new.Keys) {
+        $hr = [string]$new[$nm].helpRequest
+        if ($hr -and $hr -ne '0') {
+            if ($script:firstStatus) { $script:notifiedHelp[$nm] = $hr }
+            elseif ($script:notifiedHelp[$nm] -ne $hr) {
+                $script:notifiedHelp[$nm] = $hr
+                $disp = $nm; if ($new[$nm].nick) { $disp = [string]$new[$nm].nick }
+                try { [System.Media.SystemSounds]::Exclamation.Play() } catch {}
+                if ($script:adminNotify) { $script:adminNotify.ShowBalloonTip(9000, 'IT-Hilfe angefordert', "$disp braucht Hilfe. In HMO Admin den Freund auswählen und auf 'IT-Hilfe: Code schicken' klicken.", 'Info') }
+            }
+        }
+    }
+    $script:firstStatus = $false
     $on = @($script:friendNames | Where-Object { (Get-FriendState ([string]$_)).On }).Count
     $lblOnline.Text = "●  $on von $($script:friendNames.Count) online"
     Refresh-Friends; Update-FriendInfo
@@ -596,11 +619,11 @@ $btnFDel.Add_Click({
     $script:currentFriend = $null; $script:friendNames.Remove($n); Save-Friends; Refresh-Friends; Show-Rules
 })
 $btnQA.Add_Click({
-    $n = $null; if ($lstF.SelectedItem) { $n = $lstF.SelectedItem.Name }
-    $code = ''; if ($n) { $st = Get-FriendState $n; if ($st.S -and $st.S.helpCode) { $code = [string]$st.S.helpCode } }
-    if ($code) { try { [System.Windows.Forms.Clipboard]::SetText($code) } catch {} }
+    $n = $null; if ($lstF.SelectedItem) { $n = $lstF.SelectedItem.Name }; if (-not $n) { return }
     [void](Start-QuickAssist)
-    if ($code) { [void][System.Windows.Forms.MessageBox]::Show("Die Windows-Schnellhilfe wurde geöffnet.`nDer Code '$code' ist in der Zwischenablage - mit Strg+V einfügen.", 'Schnellhilfe') }
+    Add-Type -AssemblyName Microsoft.VisualBasic
+    $code = [Microsoft.VisualBasic.Interaction]::InputBox("Die Windows-Schnellhilfe wurde geöffnet.`n`nKlicke dort auf 'Andere Person unterstützen', hol dir den Sicherheitscode und gib ihn hier ein. Er wird an $n übertragen:", 'Code an Freund schicken', '')
+    if ($code) { if (Send-AdminCode $n ($code.Trim())) { [void][System.Windows.Forms.MessageBox]::Show("Code an $n geschickt. Bei ihm öffnet sich gleich die Schnellhilfe mit dem Code.", 'Gesendet') } else { [void][System.Windows.Forms.MessageBox]::Show('Konnte nicht gesendet werden (keine Verbindung).', 'Fehler') } }
 })
 
 function Test-Repo {
@@ -681,6 +704,13 @@ $btnSettings.Add_Click({
 })
 
 # ---------------- Glas aktivieren + Start
+# Foto als Fenster-Icon + Benachrichtigungs-Icon (für IT-Hilfe-Meldungen)
+try { if (Test-Path $logoPath) { $bi = New-Object System.Windows.Media.Imaging.BitmapImage; $bi.BeginInit(); $bi.CacheOption = 'OnLoad'; $bi.UriSource = [Uri]$logoPath; $bi.EndInit(); $bi.Freeze(); $win.Icon = $bi } } catch {}
+$script:adminNotify = New-Object System.Windows.Forms.NotifyIcon
+try { if (Test-Path $logoPath) { $tb = New-Object System.Drawing.Bitmap $logoPath; $script:adminNotify.Icon = [System.Drawing.Icon]::FromHandle($tb.GetHicon()) } else { $script:adminNotify.Icon = [System.Drawing.SystemIcons]::Application } } catch { $script:adminNotify.Icon = [System.Drawing.SystemIcons]::Application }
+$script:adminNotify.Text = 'HMO Admin'; $script:adminNotify.Visible = $true
+$script:adminNotify.Add_BalloonTipClicked({ $win.Activate() | Out-Null })
+
 $win.Add_SourceInitialized({
     $h = (New-Object System.Windows.Interop.WindowInteropHelper $win).Handle
     [System.Windows.Interop.HwndSource]::FromHwnd($h).CompositionTarget.BackgroundColor = [System.Windows.Media.Colors]::Transparent
@@ -697,5 +727,5 @@ $win.Add_Loaded({
     $info = Get-UpdateInfo
     if ($info) { $lblVer.Text = "Update auf v$($info.version)..."; try { Install-AppUpdate $info @('BlipAdmin.ps1', 'logo.png'); Restart-App } catch { $lblVer.Text = "v$AppVersion" } }
 })
-$win.Add_Closed({ $script:statusTimer.Stop() })
+$win.Add_Closed({ $script:statusTimer.Stop(); if ($script:adminNotify) { $script:adminNotify.Visible = $false; $script:adminNotify.Dispose() } })
 [void]$win.ShowDialog()

@@ -87,6 +87,8 @@ foreach ($kind in @(
     Copy-Item (Join-Path $root "app\$($kind.Script)") (Join-Path $s 'app')
     Copy-Item (Join-Path $root 'app\version.txt') (Join-Path $s 'app')
     if (Test-Path (Join-Path $root 'app\logo.png')) { Copy-Item (Join-Path $root 'app\logo.png') (Join-Path $s 'app') }
+    # Easter-Egg-Video nur in den Empfänger-Installer (nicht ins öffentliche Repo, nicht in Auto-Updates)
+    if ($kind.Def -eq 'RECV' -and (Test-Path (Join-Path $root 'app\easter.mp4'))) { Copy-Item (Join-Path $root 'app\easter.mp4') (Join-Path $s 'app') }
     ConvertTo-Json -InputObject ([ordered]@{ updateUrl = $UpdateUrl }) | Set-Content (Join-Path $s 'app\config.json') -Encoding UTF8
     $zip = Join-Path $stage "$($kind.Name)-payload.zip"
     [IO.Compression.ZipFile]::CreateFromDirectory($s, $zip)
