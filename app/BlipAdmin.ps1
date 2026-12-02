@@ -655,7 +655,7 @@ $btnInstaller.Add_Click({
 })
 $btnSettings.Add_Click({
     $sx = @"
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Title="Einstellungen" Width="640" Height="410" Background="#1A1B21" Foreground="White" WindowStartupLocation="CenterOwner" FontFamily="Segoe UI">
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Einstellungen" Width="640" Height="410" Background="#1A1B21" Foreground="White" WindowStartupLocation="CenterOwner" FontFamily="Segoe UI">
   <StackPanel Margin="20">
     <TextBlock Text="Einstellungen" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,14"/>
     <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="160"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Grid.RowDefinitions><RowDefinition Height="40"/><RowDefinition Height="40"/><RowDefinition Height="40"/><RowDefinition Height="40"/><RowDefinition Height="40"/></Grid.RowDefinitions>
