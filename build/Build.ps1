@@ -86,6 +86,7 @@ foreach ($kind in @(
     Invoke-Csc (@('/target:winexe', "/define:$($kind.Def)", "/win32icon:$ico", "/win32manifest:$($kind.Launcher)", "/out:$(Join-Path $s ($kind.Name + '.exe'))") + $refs + (Join-Path $build 'Launcher.cs'))
     Copy-Item (Join-Path $root "app\$($kind.Script)") (Join-Path $s 'app')
     Copy-Item (Join-Path $root 'app\version.txt') (Join-Path $s 'app')
+    if (Test-Path (Join-Path $root 'app\logo.png')) { Copy-Item (Join-Path $root 'app\logo.png') (Join-Path $s 'app') }
     ConvertTo-Json -InputObject ([ordered]@{ updateUrl = $UpdateUrl }) | Set-Content (Join-Path $s 'app\config.json') -Encoding UTF8
     $zip = Join-Path $stage "$($kind.Name)-payload.zip"
     [IO.Compression.ZipFile]::CreateFromDirectory($s, $zip)

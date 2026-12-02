@@ -22,8 +22,8 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("Blip Tools")]
 [assembly: AssemblyDescription("Installationsprogramm")]
 [assembly: AssemblyCopyright("Blip Tools")]
-[assembly: AssemblyVersion("2.0.3.0")]
-[assembly: AssemblyFileVersion("2.0.3.0")]
+[assembly: AssemblyVersion("2.0.4.0")]
+[assembly: AssemblyFileVersion("2.0.4.0")]
 
 static class Cfg
 {

@@ -79,6 +79,15 @@ function Set-DarkWindow($form) {
         $v = 1; [void][Blip.Native]::DwmSetWindowAttribute($s.Handle, 20, [ref]$v, 4)
         $c = $T.Surface.R -bor ($T.Surface.G -shl 8) -bor ($T.Surface.B -shl 16); [void][Blip.Native]::DwmSetWindowAttribute($s.Handle, 35, [ref]$c, 4)
     })
+    # Sanftes Einblenden beim Start
+    $form.Opacity = 0
+    $form.Add_Shown({
+        param($s, $e)
+        $ft = New-Object System.Windows.Forms.Timer
+        $ft.Interval = 15; $ft.Tag = $s
+        $ft.Add_Tick({ param($tm, $ea) $f = $tm.Tag; if ($f.Opacity -lt 1) { $f.Opacity = [math]::Min(1.0, $f.Opacity + 0.09) } else { $tm.Stop(); $tm.Dispose() } })
+        $ft.Start()
+    })
 }
 
 function Set-DarkScroll($c, [string]$theme = 'DarkMode_Explorer') {
@@ -280,21 +289,49 @@ function New-Header([string]$title, [string]$subtitle) {
     $h = New-Object System.Windows.Forms.Panel
     $h.Dock = 'Top'; $h.Height = 86; $h.BackColor = $T.Surface
     $dbp = [System.Windows.Forms.Control].GetProperty('DoubleBuffered', [System.Reflection.BindingFlags]'NonPublic, Instance'); $dbp.SetValue($h, $true, $null)
+    $h | Add-Member -NotePropertyName BlipPhase -NotePropertyValue 0.0 -Force
+    if ($null -eq $script:BlipLogo) { $script:BlipLogo = $false; try { $__lp = Join-Path $AppDir 'logo.png'; if (Test-Path $__lp) { $script:BlipLogo = [System.Drawing.Image]::FromFile($__lp) } } catch {} }
     $h.Add_Paint({
         param($s, $e)
         $g = $e.Graphics; $g.SmoothingMode = 'AntiAlias'
-        Draw-Glow $g -140 -160 520 300 $T.Accent2 55
-        Draw-Glow $g ($s.Width - 420) -180 560 320 $T.Accent 45
+        $t = [double]$s.BlipPhase * 0.06
+        $p1 = 40 + [int](24 * [math]::Sin($t)); $p2 = 34 + [int](20 * [math]::Sin($t + 2.1))
+        $dx1 = [int](34 * [math]::Sin($t * 0.6)); $dx2 = [int](30 * [math]::Cos($t * 0.45))
+        Draw-Glow $g (-140 + $dx1) -160 520 300 $T.Accent2 $p1
+        Draw-Glow $g (($s.Width - 420) + $dx2) -180 560 320 $T.Accent $p2
         $r = New-Object System.Drawing.Rectangle(22, 17, 52, 52)
-        Draw-Glow $g 4 0 88 88 $T.Accent2 70
-        $lg = New-Object System.Drawing.Drawing2D.LinearGradientBrush($r, $T.Accent, $T.Accent2, 45)
-        $p = New-RoundPath $r 14; $g.FillPath($lg, $p); $p.Dispose(); $lg.Dispose()
-        [System.Windows.Forms.TextRenderer]::DrawText($g, 'B', $fontLogo, $r, [System.Drawing.Color]::White, [System.Windows.Forms.TextFormatFlags]'HorizontalCenter, VerticalCenter')
-        $line = New-Object System.Drawing.Rectangle(0, ($s.Height - 1), [math]::Max(1, $s.Width), 1)
+        Draw-Glow $g 0 -6 100 100 $T.Accent2 (55 + [int](35 * [math]::Sin($t * 1.4)))
+        $path = New-RoundPath $r 14
+        if ($script:BlipLogo -is [System.Drawing.Image]) {
+            $gs = $g.Save(); $g.SetClip($path); $g.DrawImage($script:BlipLogo, $r); $g.Restore($gs)
+            $pen = New-Object System.Drawing.Pen ([System.Drawing.Color]::FromArgb(130, 255, 255, 255), 1.5); $g.DrawPath($pen, $path); $pen.Dispose()
+        } else {
+            $lg = New-Object System.Drawing.Drawing2D.LinearGradientBrush($r, $T.Accent, $T.Accent2, (45 + 40 * [math]::Sin($t)))
+            $g.FillPath($lg, $path); $lg.Dispose()
+            [System.Windows.Forms.TextRenderer]::DrawText($g, 'B', $fontLogo, $r, [System.Drawing.Color]::White, [System.Windows.Forms.TextFormatFlags]'HorizontalCenter, VerticalCenter')
+        }
+        $path.Dispose()
+        $line = New-Object System.Drawing.Rectangle(0, ($s.Height - 2), [math]::Max(1, $s.Width), 2)
         $lb = New-Object System.Drawing.Drawing2D.LinearGradientBrush($line, $T.Accent, $T.Accent2, 0.0)
         $g.FillRectangle($lb, $line); $lb.Dispose()
+        $sw = [math]::Max(1, $s.Width); $shim = [int](((([double]$s.BlipPhase * 7) % ($sw + 360)) - 180))
+        $hr = New-Object System.Drawing.Rectangle($shim, ($s.Height - 3), 200, 3)
+        $hb = New-Object System.Drawing.Drawing2D.LinearGradientBrush($hr, [System.Drawing.Color]::White, [System.Drawing.Color]::White, 0.0)
+        $cb = New-Object System.Drawing.Drawing2D.ColorBlend 3
+        $cb.Colors = @([System.Drawing.Color]::FromArgb(0, 255, 255, 255), [System.Drawing.Color]::FromArgb(210, 255, 255, 255), [System.Drawing.Color]::FromArgb(0, 255, 255, 255))
+        $cb.Positions = @(0.0, 0.5, 1.0); $hb.InterpolationColors = $cb
+        $g.FillRectangle($hb, $hr); $hb.Dispose()
     })
     $h.Add_Resize({ param($s, $e) $s.Invalidate() })
+    $h.Add_HandleCreated({
+        param($s, $e)
+        $at = New-Object System.Windows.Forms.Timer
+        $at.Interval = 33; $at.Tag = $s
+        $at.Add_Tick({ param($tm, $ea) $hp = $tm.Tag; $hp.BlipPhase = [double]$hp.BlipPhase + 1; $hp.Invalidate() })
+        $at.Start()
+        $s | Add-Member -NotePropertyName BlipTimer -NotePropertyValue $at -Force
+        $s.Add_Disposed({ param($d, $e2) if ($d.BlipTimer) { $d.BlipTimer.Stop(); $d.BlipTimer.Dispose() } })
+    })
     $tv = New-Object System.Windows.Forms.Label
     $tv.Text = $title; $tv.Font = $fontTitle; $tv.AutoSize = $true; $tv.Location = New-Object System.Drawing.Point(88, 14); $tv.ForeColor = $T.Text; $tv.BackColor = [System.Drawing.Color]::Transparent
     $st = New-Object System.Windows.Forms.Label
