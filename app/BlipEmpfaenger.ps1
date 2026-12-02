@@ -92,6 +92,52 @@ function Get-CodeUri { "$($cfg.OnlineUrl.TrimEnd('/'))/$($cfg.OnlineKey)/codes/$
 function Clear-AdminCode { try { Invoke-RestMethod -Method Delete -Uri (Get-CodeUri) -TimeoutSec 5 | Out-Null } catch {} }
 function Get-AdminCode { try { $r = Invoke-RestMethod -Uri (Get-CodeUri) -TimeoutSec 5 -UseBasicParsing; if ($r -and $r.code) { return [string]$r.code } } catch {}; '' }
 
+# Eigener Glas-Dialog (statt der grauen Windows-Box). Mit optionalem Code + Kopieren-Button.
+function Show-ItDialog([string]$title, [string]$message, [string]$code) {
+    $dx = @"
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  WindowStyle="None" AllowsTransparency="True" Background="Transparent" SizeToContent="WidthAndHeight" ResizeMode="NoResize"
+  WindowStartupLocation="CenterOwner" ShowInTaskbar="False" FontFamily="Segoe UI" TextOptions.TextFormattingMode="Display">
+  <Window.Resources>
+    <Style x:Key="DBtn" TargetType="Button">
+      <Setter Property="Foreground" Value="White"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Height" Value="36"/><Setter Property="Padding" Value="18,0"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+        <Border x:Name="bb" CornerRadius="10" Padding="{TemplateBinding Padding}" BorderThickness="1" BorderBrush="#66CBA6FF">
+          <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#777C3AED" Offset="0"/><GradientStop Color="#77C026D3" Offset="1"/></LinearGradientBrush></Border.Background>
+          <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+        <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bb" Property="Opacity" Value="0.82"/></Trigger></ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter></Style>
+  </Window.Resources>
+  <Border CornerRadius="18" BorderThickness="1" BorderBrush="#66CBA6FF" Padding="24" Width="430">
+    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#F52B1450" Offset="0"/><GradientStop Color="#F5180A33" Offset="1"/></LinearGradientBrush></Border.Background>
+    <StackPanel>
+      <TextBlock x:Name="d_title" FontSize="18" FontWeight="SemiBold" Foreground="White"/>
+      <TextBlock x:Name="d_msg" TextWrapping="Wrap" Margin="0,10,0,0" Foreground="#E8DFFA" FontSize="13.5"/>
+      <Border x:Name="d_codebox" Visibility="Collapsed" Margin="0,14,0,0" CornerRadius="12" Background="#55160A2E" BorderBrush="#66CBA6FF" BorderThickness="1" Padding="16,10">
+        <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+          <TextBlock x:Name="d_code" FontSize="28" FontWeight="Bold" FontFamily="Consolas" Foreground="White" VerticalAlignment="Center"/>
+          <Button x:Name="d_copy" Grid.Column="1" Style="{StaticResource DBtn}" Content="Kopieren"/>
+        </Grid></Border>
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
+        <Button x:Name="d_ok" Style="{StaticResource DBtn}" Content="OK" MinWidth="100"/>
+      </StackPanel>
+    </StackPanel>
+  </Border>
+</Window>
+"@
+    $d = [Windows.Markup.XamlReader]::Parse($dx)
+    try { $d.Owner = $win } catch {}
+    $d.FindName('d_title').Text = $title; $d.FindName('d_msg').Text = $message
+    if ($code) {
+        $d.FindName('d_codebox').Visibility = 'Visible'; $d.FindName('d_code').Text = $code
+        $cp = $d.FindName('d_copy'); $cp.Tag = $code
+        $cp.Add_Click({ param($s, $e) try { [System.Windows.Forms.Clipboard]::SetText([string]$s.Tag) } catch {}; $s.Content = 'Kopiert!' })
+    }
+    $d.FindName('d_ok').Add_Click({ $d.Close() })
+    $d.Add_KeyDown({ param($s, $e) if ($e.Key -eq 'Escape' -or $e.Key -eq 'Return') { $d.Close() } })
+    [void]$d.ShowDialog()
+}
+
 # ---------------------------------------------------------------- Autostart (geplante Aufgabe, läuft ohne UAC beim Anmelden)
 $taskName = 'HMO Empfaenger Autostart'
 function Set-Autostart([bool]$on) {
@@ -535,13 +581,13 @@ $btnBlip.Add_Click({
     if ($lnk) { Start-Process $lnk.FullName } else { [void][System.Windows.Forms.MessageBox]::Show('Blip wurde nicht gefunden. Bitte Blip manuell öffnen.', 'Blip') }
 })
 $btnHelp.Add_Click({
-    if (-not $cfg.OnlineKey -or -not $cfg.Name) { [void][System.Windows.Forms.MessageBox]::Show('Online-Zugang fehlt. Du musst erst ein Paket von deinem Admin bekommen haben.', 'IT-Hilfe'); return }
+    if (-not $cfg.OnlineKey -or -not $cfg.Name) { Show-ItDialog 'IT-Hilfe' 'Online-Zugang fehlt. Du musst erst ein Paket von deinem Admin bekommen haben.' ''; return }
     Clear-AdminCode
     $script:helpRequest = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
     if (Send-Status $script:stateText) {
         $script:helpPoll.Start()
-        [void][System.Windows.Forms.MessageBox]::Show("Deine IT-Hilfe-Anfrage wurde an deinen Admin geschickt.`n`nSobald er dir einen Code schickt, öffnet sich die Windows-Schnellhilfe und der Code erscheint hier. Lass dieses Fenster offen.", 'IT-Hilfe angefordert')
-    } else { [void][System.Windows.Forms.MessageBox]::Show('Anfrage konnte nicht gesendet werden (keine Verbindung).', 'IT-Hilfe') }
+        Show-ItDialog 'IT-Hilfe angefordert' "Deine Anfrage wurde an deinen Admin geschickt.`n`nSobald er dir einen Code schickt, öffnet sich die Windows-Schnellhilfe und der Code erscheint hier mit einem Kopieren-Knopf. Lass dieses Fenster offen." ''
+    } else { Show-ItDialog 'IT-Hilfe' 'Anfrage konnte nicht gesendet werden (keine Verbindung).' '' }
 })
 
 # ---------------- Foto als Fenster-Icon (Titelleiste + Taskleiste)
@@ -593,7 +639,7 @@ $script:helpPoll.Add_Tick({
     if ($c) {
         $script:helpPoll.Stop(); $script:helpRequest = 0; [void](Send-Status $script:stateText); Clear-AdminCode
         [void](Start-QuickAssist)
-        [void][System.Windows.Forms.MessageBox]::Show("Dein Admin hat dir diesen Code geschickt:`n`n        $c`n`nGib ihn in der Windows-Schnellhilfe unter 'Code eingeben' ein, damit sich dein Admin verbinden kann.", 'Code vom Admin', 'OK', 'Information')
+        Show-ItDialog 'Code von deinem Admin' "Die Windows-Schnellhilfe ist offen. Gib diesen Code unter 'Code eingeben' / 'Hilfe erhalten' ein, damit sich dein Admin verbinden kann:" $c
     }
 })
 
