@@ -1,4 +1,4 @@
-// Installer für Blip Empfänger (/define:RECV) bzw. Blip Admin (/define:ADMIN).
+﻿// Installer für Blip Empfänger (/define:RECV) bzw. Blip Admin (/define:ADMIN).
 // Die Programmdateien stecken als eingebettete Ressource "payload.zip" in der EXE.
 // Aufruf mit /uninstall entfernt das Programm wieder.
 using System;
@@ -211,6 +211,9 @@ class SetupForm : Form
         base.OnPaint(e);
     }
 
+    // Ohne Fenster installieren/entfernen (für Tests und Skripte)
+    public void RunSilent() { if (uninstall) DoUninstall(); else DoInstall(Cfg.DefaultDir, true); }
+
     void SetStatus(string t, int pct)
     {
         if (InvokeRequired) { BeginInvoke(new Action(() => SetStatus(t, pct))); return; }
@@ -365,8 +368,9 @@ static class Program
     {
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
-        bool uninstall = false;
-        foreach (string a in args) if (a.Equals("/uninstall", StringComparison.OrdinalIgnoreCase)) uninstall = true;
+        bool uninstall = false, silent = false;
+        foreach (string a in args) { if (a.Equals("/uninstall", StringComparison.OrdinalIgnoreCase)) uninstall = true; if (a.Equals("/silent", StringComparison.OrdinalIgnoreCase)) silent = true; }
+        if (silent) { try { new SetupForm(uninstall).RunSilent(); } catch (Exception ex) { Console.Error.WriteLine(ex.Message); Environment.Exit(1); } return; }
         if (uninstall)
         {
             // Aus dem Installationsordner heraus kann sich die EXE nicht selbst löschen -> Kopie in TEMP starten

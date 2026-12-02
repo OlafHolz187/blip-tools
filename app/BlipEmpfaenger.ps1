@@ -301,11 +301,11 @@ function New-Header([string]$title, [string]$subtitle) {
         $g.FillRectangle($lb, $line); $lb.Dispose()
     })
     $h.Add_Resize({ param($s, $e) $s.Invalidate() })
-    $t = New-Object System.Windows.Forms.Label
-    $t.Text = $title; $t.Font = $fontTitle; $t.AutoSize = $true; $t.Location = New-Object System.Drawing.Point(88, 14); $t.ForeColor = $T.Text; $t.BackColor = [System.Drawing.Color]::Transparent
+    $tv = New-Object System.Windows.Forms.Label
+    $tv.Text = $title; $tv.Font = $fontTitle; $tv.AutoSize = $true; $tv.Location = New-Object System.Drawing.Point(88, 14); $tv.ForeColor = $T.Text; $tv.BackColor = [System.Drawing.Color]::Transparent
     $st = New-Object System.Windows.Forms.Label
     $st.Text = $subtitle; $st.AutoSize = $true; $st.Location = New-Object System.Drawing.Point(90, 50); $st.ForeColor = $T.Muted; $st.BackColor = [System.Drawing.Color]::Transparent
-    $h.Controls.AddRange(@($t, $st))
+    $h.Controls.AddRange(@($tv, $st))
     $h
 }
 # ================================================================ Ende Design
@@ -421,9 +421,9 @@ function Update-OnlineFromManifest($m) {
 
 # ---------------------------------------------------------------- Anzeige-Helfer (funktionieren auch ohne Fenster)
 $script:logBox = $null; $script:prog = $null; $script:progLabel = $null
-function Write-Log($t) {
-    if ($script:logBox) { $script:logBox.AppendText("$t`n"); $script:logBox.SelectionStart = $script:logBox.TextLength; $script:logBox.ScrollToCaret(); [System.Windows.Forms.Application]::DoEvents() }
-    else { Write-Host $t }
+function Write-Log($tv) {
+    if ($script:logBox) { $script:logBox.AppendText("$tv`n"); $script:logBox.SelectionStart = $script:logBox.TextLength; $script:logBox.ScrollToCaret(); [System.Windows.Forms.Application]::DoEvents() }
+    else { Write-Host $tv }
 }
 function Set-Progress($value, [string]$text) {
     if (-not $script:prog) { return }
@@ -493,8 +493,8 @@ function Read-Manifest($zipPath) {
         try {
             $e = $z.GetEntry('blip-paket.json'); if (-not $e) { return $null }
             $sr = New-Object IO.StreamReader($e.Open(), [Text.Encoding]::UTF8)
-            $t = $sr.ReadToEnd(); $sr.Close()
-            $m = $t | ConvertFrom-Json
+            $tv = $sr.ReadToEnd(); $sr.Close()
+            $m = $tv | ConvertFrom-Json
             $inside = [bool]($m.archiv -and $z.GetEntry([string]$m.archiv))
             $m | Add-Member -NotePropertyName _imPaket -NotePropertyValue $inside -Force
             return $m
@@ -610,10 +610,10 @@ function Invoke-MoveRule($rule, $root, $instDir, [bool]$keep) {
     if (-not $srcFull.StartsWith($rootFull, [StringComparison]::OrdinalIgnoreCase)) { throw "Ungültiger Pfad im Paket: $($rule.quelle)" }
     if (-not (Test-Path -LiteralPath $srcFull)) { Write-Log "  ! nicht im Archiv gefunden: $($rule.quelle)"; return }
 
-    $t = Resolve-Placeholders ([string]$rule.ziel)
-    if (-not $t) { $dst = $instDir }
-    elseif ([IO.Path]::IsPathRooted($t)) { $dst = $t }
-    else { $dst = Join-Path $instDir $t }
+    $tv = Resolve-Placeholders ([string]$rule.ziel)
+    if (-not $tv) { $dst = $instDir }
+    elseif ([IO.Path]::IsPathRooted($tv)) { $dst = $tv }
+    else { $dst = Join-Path $instDir $tv }
     New-Item -ItemType Directory -Force -Path $dst | Out-Null
 
     if ($s.ContentsOnly) { foreach ($c in @(Get-ChildItem -LiteralPath $srcFull -Force)) { Move-Merge $c.FullName $dst $keep } }
@@ -858,15 +858,15 @@ $top.Text = 'Ordner'; $top.Dock = 'Top'; $top.Height = 126
 function New-FolderRow($y, $label, $value) {
     $l = New-Object System.Windows.Forms.Label
     $l.Text = $label; $l.AutoSize = $true; $l.Location = New-Object System.Drawing.Point(14, ($y + 4))
-    $t = New-Object System.Windows.Forms.TextBox
-    $t.Location = New-Object System.Drawing.Point(130, $y); $t.Width = $innerW - 130 - 230
-    $t.ReadOnly = $true; $t.Text = $value
+    $tv = New-Object System.Windows.Forms.TextBox
+    $tv.Location = New-Object System.Drawing.Point(130, $y); $tv.Width = $innerW - 130 - 230
+    $tv.ReadOnly = $true; $tv.Text = $value
     $b = New-Object System.Windows.Forms.Button
     $b.Text = 'Ändern...'; $b.Size = New-Object System.Drawing.Size(100, 30)
     $b.Location = New-Object System.Drawing.Point(($innerW - 210), ($y - 3))
-    $top.Controls.AddRange(@($l, $t, $b))
-    $script:rowLabels += ,@($l, $t)
-    @($t, $b)
+    $top.Controls.AddRange(@($l, $tv, $b))
+    $script:rowLabels += ,@($l, $tv)
+    @($tv, $b)
 }
 $script:rowLabels = @()
 $txtFolder, $btnFolder = New-FolderRow 38 'Blip-Ordner:' $cfg.Ordner
@@ -1050,10 +1050,10 @@ function Show-Selected {
         if ($list.Items.Count -gt 0) { $txtLog.Text = 'Wähle oben ein Paket aus.' } else { $txtLog.Text = 'Warte auf Pakete von Blip... (Dateien mit der Endung .blip.zip)' }
         return
     }
-    $t = (Get-PlanText $s.M (Get-Override $s)) + "`r`n`r`n"
-    if ($s.Ready) { $t += 'Klicke auf "Installieren", um alles automatisch auszuführen.' }
-    else { $t += "Noch nicht bereit: $((Find-Archive $s.Path $s.M).Status). Das Archiv muss ebenfalls per Blip ankommen." }
-    if ($txtLog.Text -ne $t) { $txtLog.Text = $t }
+    $tv = (Get-PlanText $s.M (Get-Override $s)) + "`r`n`r`n"
+    if ($s.Ready) { $tv += 'Klicke auf "Installieren", um alles automatisch auszuführen.' }
+    else { $tv += "Noch nicht bereit: $((Find-Archive $s.Path $s.M).Status). Das Archiv muss ebenfalls per Blip ankommen." }
+    if ($txtLog.Text -ne $tv) { $txtLog.Text = $tv }
 }
 
 $list.Add_SelectedIndexChanged({ Show-Selected })

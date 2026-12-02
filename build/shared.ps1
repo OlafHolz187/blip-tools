@@ -282,11 +282,11 @@ function New-Header([string]$title, [string]$subtitle) {
         $g.FillRectangle($lb, $line); $lb.Dispose()
     })
     $h.Add_Resize({ param($s, $e) $s.Invalidate() })
-    $t = New-Object System.Windows.Forms.Label
-    $t.Text = $title; $t.Font = $fontTitle; $t.AutoSize = $true; $t.Location = New-Object System.Drawing.Point(88, 14); $t.ForeColor = $T.Text; $t.BackColor = [System.Drawing.Color]::Transparent
+    $tv = New-Object System.Windows.Forms.Label
+    $tv.Text = $title; $tv.Font = $fontTitle; $tv.AutoSize = $true; $tv.Location = New-Object System.Drawing.Point(88, 14); $tv.ForeColor = $T.Text; $tv.BackColor = [System.Drawing.Color]::Transparent
     $st = New-Object System.Windows.Forms.Label
     $st.Text = $subtitle; $st.AutoSize = $true; $st.Location = New-Object System.Drawing.Point(90, 50); $st.ForeColor = $T.Muted; $st.BackColor = [System.Drawing.Color]::Transparent
-    $h.Controls.AddRange(@($t, $st))
+    $h.Controls.AddRange(@($tv, $st))
     $h
 }
 # ================================================================ Ende Design

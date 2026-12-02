@@ -288,11 +288,11 @@ function New-Header([string]$title, [string]$subtitle) {
         $g.FillRectangle($lb, $line); $lb.Dispose()
     })
     $h.Add_Resize({ param($s, $e) $s.Invalidate() })
-    $t = New-Object System.Windows.Forms.Label
-    $t.Text = $title; $t.Font = $fontTitle; $t.AutoSize = $true; $t.Location = New-Object System.Drawing.Point(88, 14); $t.ForeColor = $T.Text; $t.BackColor = [System.Drawing.Color]::Transparent
+    $tv = New-Object System.Windows.Forms.Label
+    $tv.Text = $title; $tv.Font = $fontTitle; $tv.AutoSize = $true; $tv.Location = New-Object System.Drawing.Point(88, 14); $tv.ForeColor = $T.Text; $tv.BackColor = [System.Drawing.Color]::Transparent
     $st = New-Object System.Windows.Forms.Label
     $st.Text = $subtitle; $st.AutoSize = $true; $st.Location = New-Object System.Drawing.Point(90, 50); $st.ForeColor = $T.Muted; $st.BackColor = [System.Drawing.Color]::Transparent
-    $h.Controls.AddRange(@($t, $st))
+    $h.Controls.AddRange(@($tv, $st))
     $h
 }
 # ================================================================ Ende Design
@@ -452,7 +452,7 @@ $btnBuildAll = New-Button 'Pakete für alle Freunde bauen' 310 16 260
 $lblStatus = New-Object System.Windows.Forms.Label
 $lblStatus.AutoSize = $true; $lblStatus.Location = New-Object System.Drawing.Point(588, 24); $lblStatus.ForeColor = $T.Muted
 $bottom.Controls.AddRange(@($btnBuild, $btnBuildAll, $lblStatus))
-function Set-Status($t) { $lblStatus.Text = $t; [System.Windows.Forms.Application]::DoEvents() }
+function Set-Status($tv) { $lblStatus.Text = $tv; [System.Windows.Forms.Application]::DoEvents() }
 
 # --- Mitte
 $center = New-Object System.Windows.Forms.Panel
@@ -755,11 +755,11 @@ function Get-PackageName($friend) { (($script:proj.name + '_' + $friend) -replac
 # ---------------------------------------------------------------- Ereignisse
 $cmbType.Add_SelectedIndexChanged({
     if ($script:loading) { return }
-    $t = $types[[string]$cmbType.SelectedItem]
-    $txtParam.Text = $t[1]
-    $cmbInst.Enabled = -not (Test-Portable $t[0])
-    $chkPass.Enabled = @('inno', 'nsis', 'msi') -contains $t[0]
-    if ((Test-Portable $t[0]) -and -not $txtDir.Text.Trim()) {
+    $tv = $types[[string]$cmbType.SelectedItem]
+    $txtParam.Text = $tv[1]
+    $cmbInst.Enabled = -not (Test-Portable $tv[0])
+    $chkPass.Enabled = @('inno', 'nsis', 'msi') -contains $tv[0]
+    if ((Test-Portable $tv[0]) -and -not $txtDir.Text.Trim()) {
         $n = $cmbProj.Text.Trim(); if (-not $n) { $n = 'Spiel' }
         $txtDir.Text = '{Games}\' + ($n -replace '[\\/:*?"<>|]', '_')
     }
