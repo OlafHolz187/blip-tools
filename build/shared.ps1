@@ -71,8 +71,8 @@ function Set-DarkWindow($form) {
     $form.Add_Shown({
         param($s, $e)
         $ft = New-Object System.Windows.Forms.Timer
-        $ft.Interval = 15; $ft.Tag = $s
-        $ft.Add_Tick({ param($tm, $ea) $f = $tm.Tag; if ($f.Opacity -lt 1) { $f.Opacity = [math]::Min(1.0, $f.Opacity + 0.09) } else { $tm.Stop(); $tm.Dispose() } })
+        $ft.Interval = 10; $ft.Tag = $s
+        $ft.Add_Tick({ param($tm, $ea) $f = $tm.Tag; if ($f.Opacity -lt 1) { $f.Opacity = [math]::Min(1.0, $f.Opacity + 0.065) } else { $tm.Stop(); $tm.Dispose() } })
         $ft.Start()
     })
 }
@@ -124,6 +124,7 @@ function Draw-Button($s, $g) {
         $br = New-Object System.Drawing.SolidBrush $fill; $g.FillPath($br, $path); $br.Dispose()
         $pa = 30; if (-not $s.Enabled) { $pa = 16 }; $pen = New-Object System.Drawing.Pen ([System.Drawing.Color]::FromArgb($pa, 255, 255, 255)); $g.DrawPath($pen, $path); $pen.Dispose()
     }
+    if ($s.Enabled) { $gs = $g.Save(); $g.SetClip($path); $hh = New-Object System.Drawing.Rectangle(0, 0, $s.Width, [int]($s.Height / 2)); $sh = New-Object System.Drawing.Drawing2D.LinearGradientBrush($hh, [System.Drawing.Color]::FromArgb(72, 255, 255, 255), [System.Drawing.Color]::FromArgb(0, 255, 255, 255), 90.0); $g.FillRectangle($sh, $hh); $sh.Dispose(); $g.Restore($gs) }
     $path.Dispose()
     $flags = [System.Windows.Forms.TextFormatFlags]'NoPadding, SingleLine'
     $tw = [System.Windows.Forms.TextRenderer]::MeasureText($g, $s.Text, $s.Font, (New-Object System.Drawing.Size(9999, 99)), $flags).Width
@@ -145,9 +146,17 @@ function Format-Card($g) {
         param($s, $e)
         $gr = $e.Graphics; $gr.SmoothingMode = 'AntiAlias'
         $gr.Clear($s.Parent.BackColor)
-        $path = New-RoundPath (New-Object System.Drawing.Rectangle(0, 0, ($s.Width - 1), ($s.Height - 1))) 12
-        $gr.FillPath($B.Surface, $path)
-        $pen = New-Object System.Drawing.Pen $T.Border; $gr.DrawPath($pen, $path); $pen.Dispose(); $path.Dispose()
+        $rect = New-Object System.Drawing.Rectangle(0, 0, ($s.Width - 1), ($s.Height - 1))
+        $path = New-RoundPath $rect 12
+        $gcol = New-Object System.Drawing.Drawing2D.LinearGradientBrush($rect, [System.Drawing.Color]::FromArgb(41, 45, 56), $T.Surface, 90.0)
+        $gr.FillPath($gcol, $path); $gcol.Dispose()
+        $gs0 = $gr.Save(); $gr.SetClip($path)
+        $sheen = New-Object System.Drawing.Rectangle(0, 0, $s.Width, 28)
+        $shb = New-Object System.Drawing.Drawing2D.LinearGradientBrush($sheen, [System.Drawing.Color]::FromArgb(24, 255, 255, 255), [System.Drawing.Color]::FromArgb(0, 255, 255, 255), 90.0)
+        $gr.FillRectangle($shb, $sheen); $shb.Dispose()
+        $gr.FillRectangle((New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(48, 255, 255, 255))), 0, 0, $s.Width, 1)
+        $gr.Restore($gs0)
+        $pen = New-Object System.Drawing.Pen ([System.Drawing.Color]::FromArgb(64, 255, 255, 255)); $gr.DrawPath($pen, $path); $pen.Dispose(); $path.Dispose()
         # kleiner Akzent-Strich vor der Überschrift
         $lg = New-Object System.Drawing.Drawing2D.LinearGradientBrush((New-Object System.Drawing.Rectangle(16, 12, 3, 16)), $T.Accent, $T.Accent2, 90.0)
         $gr.FillRectangle($lg, 16, 12, 3, 16); $lg.Dispose()
@@ -277,30 +286,40 @@ function New-Header([string]$title, [string]$subtitle) {
     $h.Dock = 'Top'; $h.Height = 86; $h.BackColor = $T.Surface
     $dbp = [System.Windows.Forms.Control].GetProperty('DoubleBuffered', [System.Reflection.BindingFlags]'NonPublic, Instance'); $dbp.SetValue($h, $true, $null)
     $h | Add-Member -NotePropertyName BlipPhase -NotePropertyValue 0.0 -Force
-    if ($null -eq $script:BlipLogo) { $script:BlipLogo = $false; try { $__lp = Join-Path $AppDir 'logo.png'; if (Test-Path $__lp) { $script:BlipLogo = [System.Drawing.Image]::FromFile($__lp) } } catch {} }
+    $h | Add-Member -NotePropertyName BlipCache -NotePropertyValue $null -Force
+    if ($null -eq $script:BlipLogo) {
+        $script:BlipLogo = $false
+        try { $__lp = Join-Path $AppDir 'logo.png'; if (Test-Path $__lp) { $__b = [IO.File]::ReadAllBytes($__lp); $script:BlipLogoMs = New-Object IO.MemoryStream (, $__b); $script:BlipLogo = [System.Drawing.Image]::FromStream($script:BlipLogoMs) } } catch {}
+    }
     $h.Add_Paint({
         param($s, $e)
-        $g = $e.Graphics; $g.SmoothingMode = 'AntiAlias'
-        $t = [double]$s.BlipPhase * 0.06
-        $p1 = 40 + [int](24 * [math]::Sin($t)); $p2 = 34 + [int](20 * [math]::Sin($t + 2.1))
-        $dx1 = [int](34 * [math]::Sin($t * 0.6)); $dx2 = [int](30 * [math]::Cos($t * 0.45))
-        Draw-Glow $g (-140 + $dx1) -160 520 300 $T.Accent2 $p1
-        Draw-Glow $g (($s.Width - 420) + $dx2) -180 560 320 $T.Accent $p2
-        $r = New-Object System.Drawing.Rectangle(22, 17, 52, 52)
-        Draw-Glow $g 0 -6 100 100 $T.Accent2 (55 + [int](35 * [math]::Sin($t * 1.4)))
-        $path = New-RoundPath $r 14
-        if ($script:BlipLogo -is [System.Drawing.Image]) {
-            $gs = $g.Save(); $g.SetClip($path); $g.DrawImage($script:BlipLogo, $r); $g.Restore($gs)
-            $pen = New-Object System.Drawing.Pen ([System.Drawing.Color]::FromArgb(130, 255, 255, 255), 1.5); $g.DrawPath($pen, $path); $pen.Dispose()
-        } else {
-            $lg = New-Object System.Drawing.Drawing2D.LinearGradientBrush($r, $T.Accent, $T.Accent2, (45 + 40 * [math]::Sin($t)))
-            $g.FillPath($lg, $path); $lg.Dispose()
-            [System.Windows.Forms.TextRenderer]::DrawText($g, 'B', $fontLogo, $r, [System.Drawing.Color]::White, [System.Windows.Forms.TextFormatFlags]'HorizontalCenter, VerticalCenter')
+        $g = $e.Graphics
+        if ((-not $s.BlipCache) -or ($s.BlipCache.Width -ne $s.Width) -or ($s.BlipCache.Height -ne $s.Height)) {
+            if ($s.BlipCache) { $s.BlipCache.Dispose() }
+            $bmp = New-Object System.Drawing.Bitmap ([math]::Max(1, $s.Width)), ([math]::Max(1, $s.Height))
+            $cg = [System.Drawing.Graphics]::FromImage($bmp); $cg.SmoothingMode = 'AntiAlias'
+            $cg.Clear($T.Surface)
+            Draw-Glow $cg -150 -150 520 300 $T.Accent2 50
+            Draw-Glow $cg ($s.Width - 420) -180 560 320 $T.Accent 42
+            Draw-Glow $cg 0 -6 100 100 $T.Accent2 72
+            $r = New-Object System.Drawing.Rectangle(22, 17, 52, 52)
+            $path = New-RoundPath $r 14
+            if ($script:BlipLogo -is [System.Drawing.Image]) {
+                $gs = $cg.Save(); $cg.SetClip($path); $cg.DrawImage($script:BlipLogo, $r); $cg.Restore($gs)
+                $pen = New-Object System.Drawing.Pen ([System.Drawing.Color]::FromArgb(140, 255, 255, 255), 1.5); $cg.DrawPath($pen, $path); $pen.Dispose()
+            } else {
+                $lg = New-Object System.Drawing.Drawing2D.LinearGradientBrush($r, $T.Accent, $T.Accent2, 45.0)
+                $cg.FillPath($lg, $path); $lg.Dispose()
+                [System.Windows.Forms.TextRenderer]::DrawText($cg, 'B', $fontLogo, $r, [System.Drawing.Color]::White, [System.Windows.Forms.TextFormatFlags]'HorizontalCenter, VerticalCenter')
+            }
+            $path.Dispose()
+            $line = New-Object System.Drawing.Rectangle(0, ($s.Height - 2), [math]::Max(1, $s.Width), 2)
+            $lb = New-Object System.Drawing.Drawing2D.LinearGradientBrush($line, $T.Accent, $T.Accent2, 0.0)
+            $cg.FillRectangle($lb, $line); $lb.Dispose()
+            $cg.Dispose()
+            $s.BlipCache = $bmp
         }
-        $path.Dispose()
-        $line = New-Object System.Drawing.Rectangle(0, ($s.Height - 2), [math]::Max(1, $s.Width), 2)
-        $lb = New-Object System.Drawing.Drawing2D.LinearGradientBrush($line, $T.Accent, $T.Accent2, 0.0)
-        $g.FillRectangle($lb, $line); $lb.Dispose()
+        $g.DrawImageUnscaled($s.BlipCache, 0, 0)
         $sw = [math]::Max(1, $s.Width); $shim = [int](((([double]$s.BlipPhase * 7) % ($sw + 360)) - 180))
         $hr = New-Object System.Drawing.Rectangle($shim, ($s.Height - 3), 200, 3)
         $hb = New-Object System.Drawing.Drawing2D.LinearGradientBrush($hr, [System.Drawing.Color]::White, [System.Drawing.Color]::White, 0.0)
@@ -309,15 +328,22 @@ function New-Header([string]$title, [string]$subtitle) {
         $cb.Positions = @(0.0, 0.5, 1.0); $hb.InterpolationColors = $cb
         $g.FillRectangle($hb, $hr); $hb.Dispose()
     })
-    $h.Add_Resize({ param($s, $e) $s.Invalidate() })
+    $h.Add_Resize({ param($s, $e) if ($s.BlipCache) { $s.BlipCache.Dispose(); $s.BlipCache = $null }; $s.Invalidate() })
     $h.Add_HandleCreated({
         param($s, $e)
         $at = New-Object System.Windows.Forms.Timer
-        $at.Interval = 33; $at.Tag = $s
-        $at.Add_Tick({ param($tm, $ea) $hp = $tm.Tag; $hp.BlipPhase = [double]$hp.BlipPhase + 1; $hp.Invalidate() })
+        $at.Interval = 40; $at.Tag = $s
+        $at.Add_Tick({ param($tm, $ea) $hp = $tm.Tag; $hp.BlipPhase = [double]$hp.BlipPhase + 1; $hp.Invalidate((New-Object System.Drawing.Rectangle(0, ($hp.Height - 4), $hp.Width, 4))) })
         $at.Start()
         $s | Add-Member -NotePropertyName BlipTimer -NotePropertyValue $at -Force
-        $s.Add_Disposed({ param($d, $e2) if ($d.BlipTimer) { $d.BlipTimer.Stop(); $d.BlipTimer.Dispose() } })
+        $s.Add_Disposed({ param($d, $e2) if ($d.BlipTimer) { $d.BlipTimer.Stop(); $d.BlipTimer.Dispose() }; if ($d.BlipCache) { $d.BlipCache.Dispose() } })
+        $frm = $s.FindForm()
+        if ($frm) {
+            $frm.Add_ResizeBegin({ $at.Stop() }.GetNewClosure())
+            $frm.Add_ResizeEnd({ $at.Start() }.GetNewClosure())
+            $frm.Add_Deactivate({ $at.Stop() }.GetNewClosure())
+            $frm.Add_Activated({ $at.Start() }.GetNewClosure())
+        }
     })
     $tv = New-Object System.Windows.Forms.Label
     $tv.Text = $title; $tv.Font = $fontTitle; $tv.AutoSize = $true; $tv.Location = New-Object System.Drawing.Point(88, 14); $tv.ForeColor = $T.Text; $tv.BackColor = [System.Drawing.Color]::Transparent
