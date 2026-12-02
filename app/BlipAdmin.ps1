@@ -301,9 +301,9 @@ function New-Header([string]$title, [string]$subtitle) {
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $AppDir = $PSScriptRoot
 $AppVersion = '0.0.0'
-try { $AppVersion = (Get-Content (Join-Path $AppDir 'version.txt') -Raw).Trim() } catch { }
+try { $AppVersion = (Get-Content (Join-Path $AppDir 'version.txt') -Raw -ErrorAction Stop).Trim() } catch { }
 $UpdateUrl = ''
-try { $UpdateUrl = [string](Get-Content (Join-Path $AppDir 'config.json') -Raw | ConvertFrom-Json).updateUrl } catch { }
+try { $UpdateUrl = [string](Get-Content (Join-Path $AppDir 'config.json') -Raw -ErrorAction Stop | ConvertFrom-Json).updateUrl } catch { }
 
 function Test-NewerVersion([string]$a, [string]$b) { try { return ([version]$a) -gt ([version]$b) } catch { return $false } }
 
