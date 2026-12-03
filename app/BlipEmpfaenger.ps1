@@ -610,8 +610,10 @@ $btnHelp.Add_Click({
 # ---------------- Foto als Fenster-Icon (Titelleiste + Taskleiste)
 try { if (Test-Path $logoPath) { $bi = New-Object System.Windows.Media.Imaging.BitmapImage; $bi.BeginInit(); $bi.CacheOption = 'OnLoad'; $bi.UriSource = [Uri]$logoPath; $bi.EndInit(); $bi.Freeze(); $win.Icon = $bi } } catch {}
 
-# ---------------- Easter Egg: oben links aufs Logo spammen -> Bilder durchblättern
-$script:eggClicks = 0; $script:eggLast = [DateTime]::MinValue; $script:eggItems = @()
+# ---------------- Easter Eggs:  Admin-Pille spammen -> Video   |   Logo anklicken -> Icon wechselt durch die Bilder
+$script:vidClicks = 0; $script:vidLast = [DateTime]::MinValue
+$script:logoIdx = 0
+$script:eggImgs = @()
 $eggFile = Join-Path $AppDir 'easter.mp4'
 $eggDir = Join-Path $env:LOCALAPPDATA 'BlipTools\egg'
 # Bilder kommen aus Firebase (gruppen-privat), werden lokal zwischengespeichert
@@ -620,45 +622,48 @@ function Sync-EggImages {
     if ($cfg.OnlineUrl -and $cfg.OnlineKey) {
         try {
             $uri = "$($cfg.OnlineUrl.TrimEnd('/'))/$($cfg.OnlineKey)/assets/egg.json?t=$([DateTime]::UtcNow.Ticks)"
-            $arr = @(Invoke-RestMethod -Uri $uri -TimeoutSec 10 -UseBasicParsing | Where-Object { $_ })
-            if ($arr.Count -gt 0) {
+            $raw = (Invoke-WebRequest -Uri $uri -TimeoutSec 10 -UseBasicParsing).Content
+            $arr = @(($raw | ConvertFrom-Json) | Where-Object { $_ })
+            $bytes = New-Object System.Collections.ArrayList
+            foreach ($b64 in $arr) { try { [void]$bytes.Add([Convert]::FromBase64String([string]$b64)) } catch {} }
+            if ($bytes.Count -gt 0) {
                 Get-ChildItem -LiteralPath $eggDir -Filter '*.jpg' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
-                $i = 0; foreach ($b64 in $arr) { try { [IO.File]::WriteAllBytes((Join-Path $eggDir ("{0:D2}.jpg" -f $i)), [Convert]::FromBase64String([string]$b64)); $i++ } catch {} }
+                for ($i = 0; $i -lt $bytes.Count; $i++) { [IO.File]::WriteAllBytes((Join-Path $eggDir ("{0:D2}.jpg" -f $i)), $bytes[$i]) }
             }
         } catch {}
     }
-    $items = New-Object System.Collections.ArrayList
-    foreach ($f in @(Get-ChildItem -LiteralPath $eggDir -Filter '*.jpg' -ErrorAction SilentlyContinue | Sort-Object Name)) { [void]$items.Add($f.FullName) }
-    if (Test-Path $eggFile) { [void]$items.Add($eggFile) }
-    $script:eggItems = @($items)
+    $script:eggImgs = @(Get-ChildItem -LiteralPath $eggDir -Filter '*.jpg' -ErrorAction SilentlyContinue | Sort-Object Name | ForEach-Object { $_.FullName })
 }
-function Show-EggItem([string]$path) {
-    $eggOverlay.Visibility = 'Visible'
-    if ($path -like '*.mp4') {
-        $eggImg.Visibility = 'Collapsed'; $eggVideo.Visibility = 'Visible'
-        $eggVideo.Source = [Uri]$path; $eggVideo.Position = [TimeSpan]::Zero; $eggVideo.Play()
-    } else {
-        try { $eggVideo.Stop() } catch {}; $eggVideo.Visibility = 'Collapsed'
-        try {
-            $bi = New-Object System.Windows.Media.Imaging.BitmapImage
-            $bi.BeginInit(); $bi.CacheOption = 'OnLoad'; $bi.UriSource = [Uri]$path; $bi.EndInit()
-            $eggImg.Source = $bi; $eggImg.Visibility = 'Visible'
-        } catch {}
-    }
+function Set-LogoImage([string]$path) {
+    try {
+        $bi = New-Object System.Windows.Media.Imaging.BitmapImage
+        $bi.BeginInit(); $bi.CacheOption = 'OnLoad'; $bi.UriSource = [Uri]$path; $bi.EndInit(); $bi.Freeze()
+        $br = New-Object System.Windows.Media.ImageBrush $bi; $br.Stretch = 'UniformToFill'
+        $logoBox.Background = $br
+    } catch {}
+}
+function Show-EggVideo {
+    if (-not (Test-Path $eggFile)) { return }
+    $eggImg.Source = $null; $eggImg.Visibility = 'Collapsed'
+    $eggVideo.Visibility = 'Visible'; $eggOverlay.Visibility = 'Visible'
+    $eggVideo.Source = [Uri]$eggFile; $eggVideo.Position = [TimeSpan]::Zero; $eggVideo.Play()
 }
 function Close-Egg { try { $eggVideo.Stop() } catch {}; $eggOverlay.Visibility = 'Collapsed'; $eggVideo.Source = $null; $eggVideo.Visibility = 'Collapsed'; $eggImg.Source = $null; $eggImg.Visibility = 'Collapsed' }
 $eggOverlay.Add_MouseLeftButtonUp({ Close-Egg })
 $eggVideo.Add_MediaEnded({ Close-Egg })
+# Logo oben links anklicken -> Icon wechselt durch die Bilder (am Ende zurueck zum Original)
 $logoBox.Add_MouseLeftButtonUp({
+    $imgs = @($script:eggImgs)
+    if ($imgs.Count -eq 0) { return }
+    $script:logoIdx = ($script:logoIdx + 1) % ($imgs.Count + 1)
+    if ($script:logoIdx -eq 0) { Set-LogoImage $logoPath } else { Set-LogoImage $imgs[$script:logoIdx - 1] }
+})
+# Admin-Pille oben rechts spammen -> Video abspielen
+$pillAdmin.Add_MouseLeftButtonUp({
     $now = [DateTime]::Now
-    if (($now - $script:eggLast).TotalSeconds -gt 2) { $script:eggClicks = 0 }
-    $script:eggLast = $now; $script:eggClicks++
-    if ($script:eggClicks -ge 5) {
-        $items = @($script:eggItems)
-        if ($items.Count -eq 0) { return }
-        $idx = ($script:eggClicks - 5) % $items.Count
-        Show-EggItem $items[$idx]
-    }
+    if (($now - $script:vidLast).TotalSeconds -gt 2) { $script:vidClicks = 0 }
+    $script:vidLast = $now; $script:vidClicks++
+    if ($script:vidClicks -ge 5) { $script:vidClicks = 0; Show-EggVideo }
 })
 
 # ---------------- Tray-Icon
