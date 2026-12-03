@@ -455,7 +455,8 @@ $xamlStr = @"
       </Border>
     </Grid>
     <Grid x:Name="eggOverlay" Visibility="Collapsed" Background="#E6000000">
-      <MediaElement x:Name="eggVideo" LoadedBehavior="Manual" UnloadedBehavior="Stop" Stretch="Uniform" Margin="30"/>
+      <Image x:Name="eggImg" Visibility="Collapsed" Stretch="Uniform" Margin="30"/>
+      <MediaElement x:Name="eggVideo" Visibility="Collapsed" LoadedBehavior="Manual" UnloadedBehavior="Stop" Stretch="Uniform" Margin="30"/>
       <TextBlock Text="● klick zum Schließen" Foreground="#99FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,18" FontSize="13"/>
     </Grid>
   </Grid>
@@ -466,7 +467,7 @@ try { $win = [Windows.Markup.XamlReader]::Parse($xamlStr) } catch { $ix = $_.Exc
 function E($n) { $win.FindName($n) }
 $grid = E grid; $txtLog = E txtLog; $prog = E prog; $progLabel = E progLabel
 $btnInstall = E btnInstall; $btnTrash = E btnTrash; $txtTarget = E txtTarget; $btnTarget = E btnTarget; $btnTargetReset = E btnTargetReset
-$lblOnline = E lblOnline; $lblVer = E lblVer; $lblAdmin = E lblAdmin; $pillAdmin = E pillAdmin; $eggOverlay = E eggOverlay; $eggVideo = E eggVideo
+$lblOnline = E lblOnline; $lblVer = E lblVer; $lblAdmin = E lblAdmin; $pillAdmin = E pillAdmin; $eggOverlay = E eggOverlay; $eggVideo = E eggVideo; $eggImg = E eggImg
 $txtNick = E txtNick; $btnNick = E btnNick; $tglAuto = E tglAuto; $tglDel = E tglDel
 $btnHelp = E btnHelp; $btnBlip = E btnBlip; $btnFolder = E btnFolder; $btnGames = E btnGames; $lblFolder = E lblFolder; $lblGames = E lblGames
 $script:logBox = $txtLog; $script:prog = $prog; $script:progLabel = $progLabel
@@ -597,17 +598,55 @@ $btnHelp.Add_Click({
 # ---------------- Foto als Fenster-Icon (Titelleiste + Taskleiste)
 try { if (Test-Path $logoPath) { $bi = New-Object System.Windows.Media.Imaging.BitmapImage; $bi.BeginInit(); $bi.CacheOption = 'OnLoad'; $bi.UriSource = [Uri]$logoPath; $bi.EndInit(); $bi.Freeze(); $win.Icon = $bi } } catch {}
 
-# ---------------- Easter Egg: 5x oben rechts auf den Admin-Status
-$script:eggClicks = 0; $script:eggLast = [DateTime]::MinValue
+# ---------------- Easter Egg: oben rechts auf den Admin-Status spammen -> Bilder durchblättern
+$script:eggClicks = 0; $script:eggLast = [DateTime]::MinValue; $script:eggItems = @()
 $eggFile = Join-Path $AppDir 'easter.mp4'
-function Close-Egg { try { $eggVideo.Stop() } catch {}; $eggOverlay.Visibility = 'Collapsed'; $eggVideo.Source = $null }
+$eggDir = Join-Path $env:LOCALAPPDATA 'BlipTools\egg'
+# Bilder kommen aus Firebase (gruppen-privat), werden lokal zwischengespeichert
+function Sync-EggImages {
+    try { New-Item -ItemType Directory -Force -Path $eggDir | Out-Null } catch {}
+    if ($cfg.OnlineUrl -and $cfg.OnlineKey) {
+        try {
+            $uri = "$($cfg.OnlineUrl.TrimEnd('/'))/$($cfg.OnlineKey)/assets/egg.json?t=$([DateTime]::UtcNow.Ticks)"
+            $arr = @(Invoke-RestMethod -Uri $uri -TimeoutSec 10 -UseBasicParsing | Where-Object { $_ })
+            if ($arr.Count -gt 0) {
+                Get-ChildItem -LiteralPath $eggDir -Filter '*.jpg' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+                $i = 0; foreach ($b64 in $arr) { try { [IO.File]::WriteAllBytes((Join-Path $eggDir ("{0:D2}.jpg" -f $i)), [Convert]::FromBase64String([string]$b64)); $i++ } catch {} }
+            }
+        } catch {}
+    }
+    $items = New-Object System.Collections.ArrayList
+    foreach ($f in @(Get-ChildItem -LiteralPath $eggDir -Filter '*.jpg' -ErrorAction SilentlyContinue | Sort-Object Name)) { [void]$items.Add($f.FullName) }
+    if (Test-Path $eggFile) { [void]$items.Add($eggFile) }
+    $script:eggItems = @($items)
+}
+function Show-EggItem([string]$path) {
+    $eggOverlay.Visibility = 'Visible'
+    if ($path -like '*.mp4') {
+        $eggImg.Visibility = 'Collapsed'; $eggVideo.Visibility = 'Visible'
+        $eggVideo.Source = [Uri]$path; $eggVideo.Position = [TimeSpan]::Zero; $eggVideo.Play()
+    } else {
+        try { $eggVideo.Stop() } catch {}; $eggVideo.Visibility = 'Collapsed'
+        try {
+            $bi = New-Object System.Windows.Media.Imaging.BitmapImage
+            $bi.BeginInit(); $bi.CacheOption = 'OnLoad'; $bi.UriSource = [Uri]$path; $bi.EndInit()
+            $eggImg.Source = $bi; $eggImg.Visibility = 'Visible'
+        } catch {}
+    }
+}
+function Close-Egg { try { $eggVideo.Stop() } catch {}; $eggOverlay.Visibility = 'Collapsed'; $eggVideo.Source = $null; $eggVideo.Visibility = 'Collapsed'; $eggImg.Source = $null; $eggImg.Visibility = 'Collapsed' }
 $eggOverlay.Add_MouseLeftButtonUp({ Close-Egg })
 $eggVideo.Add_MediaEnded({ Close-Egg })
 $pillAdmin.Add_MouseLeftButtonUp({
     $now = [DateTime]::Now
     if (($now - $script:eggLast).TotalSeconds -gt 2) { $script:eggClicks = 0 }
     $script:eggLast = $now; $script:eggClicks++
-    if ($script:eggClicks -ge 5) { $script:eggClicks = 0; if (Test-Path $eggFile) { $eggVideo.Source = [Uri]$eggFile; $eggOverlay.Visibility = 'Visible'; $eggVideo.Position = [TimeSpan]::Zero; $eggVideo.Play() } }
+    if ($script:eggClicks -ge 5) {
+        $items = @($script:eggItems)
+        if ($items.Count -eq 0) { return }
+        $idx = ($script:eggClicks - 5) % $items.Count
+        Show-EggItem $items[$idx]
+    }
 })
 
 # ---------------- Tray-Icon
@@ -653,6 +692,7 @@ $win.Add_Loaded({
     if ($script:startTray) { $win.Hide() }
     Update-OnlinePill; Update-List $false; Show-Selected; $script:pkgTimer.Start()
     $script:onlineOk = Send-Status $script:stateText; Update-OnlinePill; $script:hbTimer.Start()
+    try { Sync-EggImages } catch {}
     $info = Get-UpdateInfo; if ($info) { $lblVer.Text = "Update v$($info.version)..."; try { Install-AppUpdate $info @('BlipEmpfaenger.ps1', 'logo.png'); [void](Send-Status 'offline'); Restart-App } catch { $lblVer.Text = "v$AppVersion" } }
     $script:updTimer.Start()
 })
