@@ -17,8 +17,8 @@ using System.Windows.Forms;
 #endif
 [assembly: AssemblyCompany("Blip Tools")]
 [assembly: AssemblyCopyright("Blip Tools")]
-[assembly: AssemblyVersion("2.0.12.0")]
-[assembly: AssemblyFileVersion("2.0.12.0")]
+[assembly: AssemblyVersion("2.0.13.0")]
+[assembly: AssemblyFileVersion("2.0.13.0")]
 
 static class Launcher
 {

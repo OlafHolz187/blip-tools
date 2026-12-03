@@ -367,7 +367,7 @@ $xamlStr = @"
       <Border Grid.Row="0" Style="{StaticResource Card}" Padding="14" Margin="0,0,0,12">
         <Grid>
           <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-          <Border Width="52" Height="52" CornerRadius="13" BorderThickness="1" BorderBrush="#60FFFFFF">$logoXaml</Border>
+          <Border x:Name="logoBox" Width="52" Height="52" CornerRadius="13" BorderThickness="1" BorderBrush="#60FFFFFF" Cursor="Hand">$logoXaml</Border>
           <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="14,0,0,0">
             <TextBlock Text="HMO Empfänger" FontSize="22" FontWeight="SemiBold"/>
             <TextBlock Text="Pakete von deinen Freunden automatisch installieren" Foreground="{StaticResource Muted}" FontSize="12"/>
@@ -467,7 +467,7 @@ try { $win = [Windows.Markup.XamlReader]::Parse($xamlStr) } catch { $ix = $_.Exc
 function E($n) { $win.FindName($n) }
 $grid = E grid; $txtLog = E txtLog; $prog = E prog; $progLabel = E progLabel
 $btnInstall = E btnInstall; $btnTrash = E btnTrash; $txtTarget = E txtTarget; $btnTarget = E btnTarget; $btnTargetReset = E btnTargetReset
-$lblOnline = E lblOnline; $lblVer = E lblVer; $lblAdmin = E lblAdmin; $pillAdmin = E pillAdmin; $eggOverlay = E eggOverlay; $eggVideo = E eggVideo; $eggImg = E eggImg
+$lblOnline = E lblOnline; $lblVer = E lblVer; $lblAdmin = E lblAdmin; $pillAdmin = E pillAdmin; $eggOverlay = E eggOverlay; $eggVideo = E eggVideo; $eggImg = E eggImg; $logoBox = E logoBox
 $txtNick = E txtNick; $btnNick = E btnNick; $tglAuto = E tglAuto; $tglDel = E tglDel
 $btnHelp = E btnHelp; $btnBlip = E btnBlip; $btnFolder = E btnFolder; $btnGames = E btnGames; $lblFolder = E lblFolder; $lblGames = E lblGames
 $script:logBox = $txtLog; $script:prog = $prog; $script:progLabel = $progLabel
@@ -598,7 +598,7 @@ $btnHelp.Add_Click({
 # ---------------- Foto als Fenster-Icon (Titelleiste + Taskleiste)
 try { if (Test-Path $logoPath) { $bi = New-Object System.Windows.Media.Imaging.BitmapImage; $bi.BeginInit(); $bi.CacheOption = 'OnLoad'; $bi.UriSource = [Uri]$logoPath; $bi.EndInit(); $bi.Freeze(); $win.Icon = $bi } } catch {}
 
-# ---------------- Easter Egg: oben rechts auf den Admin-Status spammen -> Bilder durchblättern
+# ---------------- Easter Egg: oben links aufs Logo spammen -> Bilder durchblättern
 $script:eggClicks = 0; $script:eggLast = [DateTime]::MinValue; $script:eggItems = @()
 $eggFile = Join-Path $AppDir 'easter.mp4'
 $eggDir = Join-Path $env:LOCALAPPDATA 'BlipTools\egg'
@@ -637,7 +637,7 @@ function Show-EggItem([string]$path) {
 function Close-Egg { try { $eggVideo.Stop() } catch {}; $eggOverlay.Visibility = 'Collapsed'; $eggVideo.Source = $null; $eggVideo.Visibility = 'Collapsed'; $eggImg.Source = $null; $eggImg.Visibility = 'Collapsed' }
 $eggOverlay.Add_MouseLeftButtonUp({ Close-Egg })
 $eggVideo.Add_MediaEnded({ Close-Egg })
-$pillAdmin.Add_MouseLeftButtonUp({
+$logoBox.Add_MouseLeftButtonUp({
     $now = [DateTime]::Now
     if (($now - $script:eggLast).TotalSeconds -gt 2) { $script:eggClicks = 0 }
     $script:eggLast = $now; $script:eggClicks++
