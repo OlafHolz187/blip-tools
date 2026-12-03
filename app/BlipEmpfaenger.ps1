@@ -170,13 +170,23 @@ function Start-QuickAssist {
 
 # ================================================================ Anzeige-Helfer (für die Installationslogik)
 $script:logBox = $null; $script:prog = $null; $script:progLabel = $null
-function Write-Log($tv) { if ($script:logBox) { $script:logBox.AppendText("$tv`r`n"); $script:logBox.ScrollToEnd(); [System.Windows.Forms.Application]::DoEvents() } else { Write-Host $tv } }
+# WPF-"DoEvents": zeichnet Oberflaeche + Animationen, waehrend der UI-Thread (z.B. beim Entpacken) blockiert ist
+function Invoke-UiEvents {
+    if (-not $script:prog) { return }
+    try {
+        $frame = New-Object System.Windows.Threading.DispatcherFrame
+        $null = [System.Windows.Threading.Dispatcher]::CurrentDispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Background, [System.Windows.Threading.DispatcherOperationCallback] { param($f) $f.Continue = $false; $null }, $frame)
+        [System.Windows.Threading.Dispatcher]::PushFrame($frame)
+    } catch {}
+}
+function Write-Log($tv) { if ($script:logBox) { $script:logBox.AppendText("$tv`r`n"); $script:logBox.ScrollToEnd(); Invoke-UiEvents } else { Write-Host $tv } }
 function Set-Progress($value, [string]$text) {
     if (-not $script:prog) { return }
     if ($null -eq $value) { $script:prog.Visibility = 'Collapsed'; if ($script:progLabel) { $script:progLabel.Text = '' } }
     elseif ($value -lt 0) { $script:prog.IsIndeterminate = $true; $script:prog.Visibility = 'Visible' }
     else { $script:prog.IsIndeterminate = $false; $script:prog.Value = [math]::Min(100, [math]::Max(0, [double]$value)); $script:prog.Visibility = 'Visible' }
     if ($script:progLabel) { $script:progLabel.Text = $text }
+    Invoke-UiEvents
     [System.Windows.Forms.Application]::DoEvents()
 }
 function Format-Size([double]$b) { if ($b -ge 1GB) { '{0:N1} GB' -f ($b / 1GB) } elseif ($b -ge 1MB) { '{0:N0} MB' -f ($b / 1MB) } else { '{0:N0} KB' -f ($b / 1KB) } }
@@ -189,7 +199,7 @@ function Resolve-Placeholders([string]$s) {
 function Invoke-Wait($file, [string]$arguments, [bool]$hidden, [string]$what) {
     $sp = @{ FilePath = $file; PassThru = $true }; if ($arguments) { $sp.ArgumentList = $arguments }; if ($hidden) { $sp.WindowStyle = 'Hidden' }
     $p = Start-Process @sp; $null = $p.Handle; $start = [DateTime]::Now
-    while (-not $p.HasExited) { if ($what) { Set-Progress -1 ("$what  " + ([DateTime]::Now - $start).ToString('mm\:ss')) }; [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 200 }
+    while (-not $p.HasExited) { if ($what) { Set-Progress -1 ("$what  " + ([DateTime]::Now - $start).ToString('mm\:ss')) } else { Invoke-UiEvents }; [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 120 }
     $p.ExitCode
 }
 function Get-HashWithProgress($path) {
@@ -375,6 +385,8 @@ $xamlStr = @"
           <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
             <Border CornerRadius="9" Background="#44241046" Padding="10,6" Margin="0,0,8,0"><TextBlock x:Name="lblOnline" Text="..." Foreground="{StaticResource Muted}" FontWeight="SemiBold"/></Border>
             <Border CornerRadius="9" Background="#44241046" Padding="10,6" Margin="0,0,8,0"><TextBlock x:Name="lblVer" Foreground="{StaticResource Muted}" FontWeight="SemiBold"/></Border>
+            <Button x:Name="btnUpdate" Style="{StaticResource Glass}" Height="32" Padding="12,0" Margin="0,0,8,0" ToolTip="Auf Update prüfen">
+              <StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe Fluent Icons,Segoe MDL2 Assets" Text="&#xE777;" Margin="0,0,7,0" FontSize="13"/><TextBlock Text="Update"/></StackPanel></Button>
             <Border x:Name="pillAdmin" CornerRadius="9" Background="#44241046" Padding="10,6"><TextBlock x:Name="lblAdmin" FontWeight="SemiBold"/></Border>
           </StackPanel>
         </Grid>
@@ -469,7 +481,7 @@ $grid = E grid; $txtLog = E txtLog; $prog = E prog; $progLabel = E progLabel
 $btnInstall = E btnInstall; $btnTrash = E btnTrash; $txtTarget = E txtTarget; $btnTarget = E btnTarget; $btnTargetReset = E btnTargetReset
 $lblOnline = E lblOnline; $lblVer = E lblVer; $lblAdmin = E lblAdmin; $pillAdmin = E pillAdmin; $eggOverlay = E eggOverlay; $eggVideo = E eggVideo; $eggImg = E eggImg; $logoBox = E logoBox
 $txtNick = E txtNick; $btnNick = E btnNick; $tglAuto = E tglAuto; $tglDel = E tglDel
-$btnHelp = E btnHelp; $btnBlip = E btnBlip; $btnFolder = E btnFolder; $btnGames = E btnGames; $lblFolder = E lblFolder; $lblGames = E lblGames
+$btnHelp = E btnHelp; $btnBlip = E btnBlip; $btnFolder = E btnFolder; $btnGames = E btnGames; $lblFolder = E lblFolder; $lblGames = E lblGames; $btnUpdate = E btnUpdate
 $script:logBox = $txtLog; $script:prog = $prog; $script:progLabel = $progLabel
 $lblVer.Text = "v$AppVersion"
 if ($isAdmin) { $lblAdmin.Text = '● Admin'; $lblAdmin.Foreground = '#34D399' } else { $lblAdmin.Text = '● kein Admin'; $lblAdmin.Foreground = '#F85A5A' }
@@ -674,9 +686,25 @@ $win.Add_SourceInitialized({
 })
 $win.Add_Closing({ param($s, $e) if (-not $script:reallyClose) { $e.Cancel = $true; $win.Hide() } })
 
+# Auf Update pruefen (interactive=true -> Rueckmeldung per Dialog, auch wenn schon aktuell)
+function Invoke-UpdateCheck([bool]$interactive) {
+    if ($script:busy) { if ($interactive) { Show-ItDialog 'Update' 'Gerade läuft eine Installation. Bitte warte, bis sie fertig ist.' '' }; return }
+    if (-not $UpdateUrl) { if ($interactive) { Show-ItDialog 'Update' 'Es ist keine Update-Adresse hinterlegt.' '' }; return }
+    if ($interactive) { $btnUpdate.IsEnabled = $false; $lblVer.Text = 'Suche Update...'; Invoke-UiEvents }
+    $info = $null; try { $info = Get-UpdateInfo } catch {}
+    if ($info) {
+        $lblVer.Text = "Update v$($info.version)..."; Invoke-UiEvents
+        try { Install-AppUpdate $info @('BlipEmpfaenger.ps1', 'logo.png'); [void](Send-Status 'offline'); Restart-App }
+        catch { $lblVer.Text = "v$AppVersion"; if ($interactive) { $btnUpdate.IsEnabled = $true; Show-ItDialog 'Update fehlgeschlagen' "Das Update konnte nicht installiert werden:`n`n$($_.Exception.Message)" '' } }
+    } else {
+        $lblVer.Text = "v$AppVersion"
+        if ($interactive) { $btnUpdate.IsEnabled = $true; Show-ItDialog 'Kein Update' "Du hast bereits die neueste Version (v$AppVersion)." '' }
+    }
+}
+$btnUpdate.Add_Click({ Invoke-UpdateCheck $true })
 $script:pkgTimer = New-Object System.Windows.Threading.DispatcherTimer; $script:pkgTimer.Interval = [TimeSpan]::FromSeconds(3); $script:pkgTimer.Add_Tick({ if (-not $script:busy) { Update-List $true } })
 $script:hbTimer = New-Object System.Windows.Threading.DispatcherTimer; $script:hbTimer.Interval = [TimeSpan]::FromSeconds(30); $script:hbTimer.Add_Tick({ $script:onlineOk = Send-Status $script:stateText; Update-OnlinePill })
-$script:updTimer = New-Object System.Windows.Threading.DispatcherTimer; $script:updTimer.Interval = [TimeSpan]::FromMinutes(30); $script:updTimer.Add_Tick({ if (-not $script:busy) { $info = Get-UpdateInfo; if ($info) { $lblVer.Text = "Update v$($info.version)..."; try { Install-AppUpdate $info @('BlipEmpfaenger.ps1', 'logo.png'); [void](Send-Status 'offline'); Restart-App } catch { $lblVer.Text = "v$AppVersion" } } } })
+$script:updTimer = New-Object System.Windows.Threading.DispatcherTimer; $script:updTimer.Interval = [TimeSpan]::FromMinutes(30); $script:updTimer.Add_Tick({ Invoke-UpdateCheck $false })
 # IT-Hilfe: auf den Code vom Admin warten
 $script:helpPoll = New-Object System.Windows.Threading.DispatcherTimer; $script:helpPoll.Interval = [TimeSpan]::FromSeconds(4)
 $script:helpPoll.Add_Tick({
@@ -693,7 +721,7 @@ $win.Add_Loaded({
     Update-OnlinePill; Update-List $false; Show-Selected; $script:pkgTimer.Start()
     $script:onlineOk = Send-Status $script:stateText; Update-OnlinePill; $script:hbTimer.Start()
     try { Sync-EggImages } catch {}
-    $info = Get-UpdateInfo; if ($info) { $lblVer.Text = "Update v$($info.version)..."; try { Install-AppUpdate $info @('BlipEmpfaenger.ps1', 'logo.png'); [void](Send-Status 'offline'); Restart-App } catch { $lblVer.Text = "v$AppVersion" } }
+    Invoke-UpdateCheck $false
     $script:updTimer.Start()
 })
 $win.Add_Closed({ $script:pkgTimer.Stop(); $script:hbTimer.Stop(); $script:updTimer.Stop(); $script:helpPoll.Stop(); [void](Send-Status 'offline'); if ($script:notify) { $script:notify.Visible = $false; $script:notify.Dispose() } })
