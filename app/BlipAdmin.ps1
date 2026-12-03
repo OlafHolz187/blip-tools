@@ -1,10 +1,17 @@
 ﻿# HMO Admin (WPF, Liquid Glass) - Installationspakete für Freunde bauen
 # Start: über BlipAdmin.exe
-param([string]$BlipMode, [string]$BlipArg)
+param([string]$BlipMode, [string]$BlipArg, [string]$BlipArg2)
 
-# Mit Adminrechten nur zum Ersetzen der Update-Dateien gestartet:
+# Update anwenden: wartet bis die alte Instanz beendet ist (Dateien entsperrt), kopiert, startet neu.
 if ($BlipMode -eq 'applyupdate' -and $BlipArg -and (Test-Path -LiteralPath $BlipArg)) {
-    try { Get-ChildItem -LiteralPath $BlipArg -File | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $PSScriptRoot $_.Name) -Force } } catch {}
+    if ($BlipArg2) { try { $op = Get-Process -Id ([int]$BlipArg2) -ErrorAction SilentlyContinue; if ($op) { [void]$op.WaitForExit(20000) } } catch {} }
+    Start-Sleep -Milliseconds 400
+    foreach ($src in @(Get-ChildItem -LiteralPath $BlipArg -File)) {
+        $dst = Join-Path $PSScriptRoot $src.Name
+        for ($i = 0; $i -lt 40; $i++) { try { Copy-Item -LiteralPath $src.FullName -Destination $dst -Force -ErrorAction Stop; break } catch { Start-Sleep -Milliseconds 300 } }
+    }
+    try { Remove-Item -LiteralPath $BlipArg -Recurse -Force -ErrorAction SilentlyContinue } catch {}
+    try { $exe = Join-Path (Split-Path $PSScriptRoot) 'BlipAdmin.exe'; if (Test-Path $exe) { Start-Process -FilePath $exe } } catch {}
     exit
 }
 
@@ -41,27 +48,23 @@ function Get-UpdateInfo {
 function Install-AppUpdate($info, [string[]]$files) {
     $tmp = Join-Path $env:TEMP ('BlipUpdate_' + [guid]::NewGuid().ToString('N').Substring(0, 8))
     New-Item -ItemType Directory -Force -Path $tmp | Out-Null
-    try {
-        foreach ($f in $files) {
-            $want = [string]$info.files.$f
-            if (-not $want) { continue }
-            $dst = Join-Path $tmp $f
-            Invoke-WebRequest -Uri ($UpdateUrl + 'app/' + $f + '?t=' + [DateTime]::UtcNow.Ticks) -OutFile $dst -UseBasicParsing -TimeoutSec 120
-            if ((Get-FileHash -LiteralPath $dst -Algorithm SHA256).Hash -ne $want.ToUpper()) { throw "Prüfsumme von $f stimmt nicht" }
-        }
-        [IO.File]::WriteAllText((Join-Path $tmp 'version.txt'), [string]$info.version)
-        $all = @(Get-ChildItem -LiteralPath $tmp -File | ForEach-Object { $_.Name })
-        $direct = $true
-        try { foreach ($f in $all) { Copy-Item -LiteralPath (Join-Path $tmp $f) -Destination (Join-Path $AppDir $f) -Force -ErrorAction Stop } }
-        catch { $direct = $false }
-        if (-not $direct) {
-            $exe = Get-ChildItem -LiteralPath (Split-Path $AppDir) -Filter 'Blip*.exe' -ErrorAction SilentlyContinue | Where-Object { $_.Name -notlike '*Setup*' -and $_.Name -notlike '*uninstall*' } | Select-Object -First 1
-            if (-not $exe) { throw 'Keine Schreibrechte zum Aktualisieren.' }
-            Start-Process -FilePath $exe.FullName -ArgumentList 'applyupdate', $tmp -Verb RunAs -Wait | Out-Null
-            $now = ''; for ($i = 0; $i -lt 20; $i++) { try { $now = (Get-Content (Join-Path $AppDir 'version.txt') -Raw).Trim() } catch {}; if ($now -eq [string]$info.version) { break }; Start-Sleep -Milliseconds 300 }
-            if ($now -ne [string]$info.version) { throw 'Aktualisierung abgebrochen.' }
-        }
-    } finally { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
+    foreach ($f in $files) {
+        $want = [string]$info.files.$f
+        if (-not $want) { continue }
+        $dst = Join-Path $tmp $f
+        Invoke-WebRequest -Uri ($UpdateUrl + 'app/' + $f + '?t=' + [DateTime]::UtcNow.Ticks) -OutFile $dst -UseBasicParsing -TimeoutSec 120
+        if ((Get-FileHash -LiteralPath $dst -Algorithm SHA256).Hash -ne $want.ToUpper()) { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue; throw "Prüfsumme von $f stimmt nicht" }
+    }
+    [IO.File]::WriteAllText((Join-Path $tmp 'version.txt'), [string]$info.version)
+    $exe = Get-ChildItem -LiteralPath (Split-Path $AppDir) -Filter 'Blip*.exe' -ErrorAction SilentlyContinue | Where-Object { $_.Name -notlike '*Setup*' -and $_.Name -notlike '*uninstall*' } | Select-Object -First 1
+    if ($exe) {
+        # Helfer startet, wartet auf unser Ende (Dateien entsperrt), kopiert und startet neu. Bei Bedarf eleviert.
+        Start-Process -FilePath $exe.FullName -ArgumentList 'applyupdate', $tmp, $PID -Verb RunAs
+        return 'helper'
+    }
+    foreach ($f in @(Get-ChildItem -LiteralPath $tmp -File)) { Copy-Item -LiteralPath $f.FullName -Destination (Join-Path $AppDir $f.Name) -Force }
+    Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
+    return 'direct'
 }
 function Restart-App {
     $exe = Get-ChildItem -LiteralPath (Split-Path $AppDir) -Filter 'Blip*.exe' -ErrorAction SilentlyContinue | Where-Object { $_.Name -notlike '*Setup*' } | Select-Object -First 1
@@ -732,7 +735,7 @@ $win.Add_Loaded({
     Load-Friends; Update-ProjList; Write-UI
     Update-Status; $script:statusTimer.Start()
     $info = Get-UpdateInfo
-    if ($info) { $lblVer.Text = "Update auf v$($info.version)..."; try { Install-AppUpdate $info @('BlipAdmin.ps1', 'logo.png'); Restart-App } catch { $lblVer.Text = "v$AppVersion" } }
+    if ($info) { $lblVer.Text = "Update auf v$($info.version)..."; try { $mode = Install-AppUpdate $info @('BlipAdmin.ps1', 'logo.png'); if ($mode -eq 'direct') { Restart-App } else { [Environment]::Exit(0) } } catch { $lblVer.Text = "v$AppVersion" } }
 })
 $win.Add_Closed({ $script:statusTimer.Stop(); if ($script:adminNotify) { $script:adminNotify.Visible = $false; $script:adminNotify.Dispose() } })
 [void]$win.ShowDialog()
